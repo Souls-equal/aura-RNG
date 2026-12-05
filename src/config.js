@@ -103,19 +103,19 @@ export const AURA_FX_CONFIG = {
   /** Cadence d'émission des formes 3D (tous les 3 ticks ≈ 6.6 Hz). */
   emitEveryTicks: 3,
   /** Bornes automatiques de taille selon la rareté (`1/2` -> `1/100,000,000`). */
-  minRarityScale: 0.72,
-  maxRarityScale: 3.35,
+  minRarityScale: 0.7,
+  maxRarityScale: 6.2,
   /** Réduit le budget particules par joueur si le lobby est très peuplé. */
   crowdedLobbyThreshold: 12,
   /** Plafond d'émetteurs ParticleEmitter persistants (limite moteur = 400 meshes). */
-  maxPersistentEmitters: 64,
-  /** Distances d'affichage des particules selon la rareté (plus rare = visible de loin). */
+  maxPersistentEmitters: 80,
+  /** Distances d'affichage des particules selon la rareté (les auras géantes se voient de très loin). */
   baseHideDist: 26,
-  rareHideDist: 42,
-  legendaryHideDist: 56,
-  mythicHideDist: 68,
-  divineHideDist: 84,
-  sovereignHideDist: 110,
+  rareHideDist: 54,
+  legendaryHideDist: 76,
+  mythicHideDist: 96,
+  divineHideDist: 124,
+  sovereignHideDist: 165,
 };
 
 /** Positions par défaut des PNJ interactifs (modifiables en jeu via `/aura npc`). */

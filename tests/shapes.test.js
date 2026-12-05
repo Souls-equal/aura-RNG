@@ -120,11 +120,11 @@ test("Les auras plus rares sont automatiquement plus grandes (rayon max, hideDis
   assert.ok(earth.maxR < nebula.maxR, `Earth (${earth.maxR.toFixed(2)}) < Nebula (${nebula.maxR.toFixed(2)})`);
   assert.ok(nebula.maxR < chronos.maxR, `Nebula (${nebula.maxR.toFixed(2)}) < Chronos (${chronos.maxR.toFixed(2)})`);
   assert.ok(chronos.maxR < omniverse.maxR, `Chronos (${chronos.maxR.toFixed(2)}) < Omniverse (${omniverse.maxR.toFixed(2)})`);
-  assert.ok(omniverse.maxR >= 5.5, `Omniverse doit déployer un grand sanctuaire (>= 5.5 blocs), obtenu ${omniverse.maxR.toFixed(2)}`);
+  assert.ok(omniverse.maxR >= 14.0, `Omniverse doit déployer un sanctuaire colossal (>= 14 blocs de rayon), obtenu ${omniverse.maxR.toFixed(2)}`);
   assert.ok(earth.maxHide < nebula.maxHide && nebula.maxHide < chronos.maxHide && chronos.maxHide < omniverse.maxHide);
 });
 
-test("Les ornements HeadMesh grandissent et Divine+ obtient 2 anneaux ParticleEmitter persistants", () => {
+test("Les ornements HeadMesh grandissent fortement et Divine+/Transcendent+ obtiennent 2 à 3 anneaux ParticleEmitter", () => {
   let nextId = 1;
   const created = new Map();
   const attachments = new Map();
@@ -151,13 +151,16 @@ test("Les ornements HeadMesh grandissent et Divine+ obtient 2 anneaux ParticleEm
   const nebulaRings = [...created.values()];
   assert.equal(nebulaRings.length, 1);
 
-  syncPlayerAuraMeshes("p2", getAuraByName("Omniverse"), true);
-  const omniHead = attachments.get("p2").size;
-  assert.equal(getActiveEmitterCount(), 3); // 1 (Nebula) + 2 (Omniverse)
-  assert.ok(omniHead > nebulaHead, `HeadMesh Omniverse (${omniHead}) > Nebula (${nebulaHead})`);
+  syncPlayerAuraMeshes("p2", getAuraByName("Chronos"), true);
+  assert.equal(getActiveEmitterCount(), 3); // 1 (Nebula) + 2 (Chronos Divine)
 
-  const omniGround = [...created.values()].find((o) => o.width > 4.0);
-  assert.ok(omniGround && omniGround.width > nebulaRings[0].width, "L'anneau au sol d'Omniverse doit être plus large");
+  syncPlayerAuraMeshes("p3", getAuraByName("Omniverse"), true);
+  const omniHead = attachments.get("p3").size;
+  assert.equal(getActiveEmitterCount(), 6); // 1 + 2 + 3 (Omniverse Sovereign : sol + couronne + zénith)
+  assert.ok(omniHead >= 0.75 && omniHead > nebulaHead * 2, `HeadMesh Omniverse (${omniHead}) >> Nebula (${nebulaHead})`);
+
+  const omniGround = [...created.values()].find((o) => o.width >= 11.5);
+  assert.ok(omniGround && omniGround.width > nebulaRings[0].width * 2, "L'anneau au sol d'Omniverse doit être gigantesque");
 
   clearAllAuraMeshes();
   assert.equal(getActiveEmitterCount(), 0);
@@ -185,4 +188,27 @@ test("Les formes orientées (angelWings, seraphimWings, butterflyAura) pivotent 
     const dz = Math.abs(samples[0][2] - samples[1][2]);
     assert.ok(dx > 0.05 || dz > 0.05, `${shape} doit pivoter avec la direction du joueur`);
   }
+});
+
+test("Aucune des 150 auras (même géantes) ne s'enfonce sous le sol et Sovereign culmine au-dessus de 15 blocs", () => {
+  let maxSovereignH = 0;
+  for (const aura of AURAS) {
+    let minY = Infinity;
+    for (let f = 0; f < 12; f++) {
+      globalThis.api = {
+        getPosition: () => [0, 0, 0],
+        getPlayerFacingInfo: () => ({ dir: [0, 0, 1] }),
+        playParticleEffect: (o) => {
+          const y = o.pos1[1];
+          if (y < minY) minY = y;
+          if (aura.chance >= 20_000_000 && y > maxSovereignH) maxSovereignH = y;
+        },
+        log: () => {},
+      };
+      renderAuraFrame("p_ground_" + aura.name, aura, f * 0.27, 1);
+    }
+    assert.ok(minY >= -0.15, `${aura.name} (${aura.shape}, ${aura.scale}x) clippe sous le sol : minY=${minY.toFixed(2)}`);
+  }
+  delete globalThis.api;
+  assert.ok(maxSovereignH >= 15.0, `Sovereign doit culminer >= 15 blocs, obtenu ${maxSovereignH.toFixed(2)}`);
 });

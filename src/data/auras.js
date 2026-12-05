@@ -61,15 +61,16 @@ export const SHAPE_NAMES = [
 ];
 
 /** Calcule automatiquement l'échelle 3D d'une aura selon sa rareté (`1/chance`).
- *  Courbe strictement croissante de ~0.72x (`1/2`) jusqu'à 3.35x (`1/100M`). */
+ *  Courbe exponentielle douce, strictement croissante de 0.70x (`1/2`, discrète)
+ *  jusqu'à 6.20x (`1/100M`, véritable monument de lobby). */
 export function getAuraScaleForChance(chance) {
   const safe = Math.max(2, Number(chance) || 2);
   const logMin = Math.log10(2);
   const logMax = Math.log10(100_000_000);
   const u = Math.max(0, Math.min(1, (Math.log10(safe) - logMin) / (logMax - logMin)));
-  // Progression légèrement accélérée sur les plus hauts paliers pour un vrai effet grandiose
-  const curved = Math.pow(u, 1.18);
-  return Math.round((0.72 + curved * (3.35 - 0.72)) * 100) / 100;
+  // Contraste fort : Common/Uncommon compacts, Rare/Epic/Legendary+ très imposantes
+  const curved = Math.pow(u, 1.32);
+  return Math.round((0.7 + curved * (6.2 - 0.7)) * 100) / 100;
 }
 
 function intensityForChance(chance) {

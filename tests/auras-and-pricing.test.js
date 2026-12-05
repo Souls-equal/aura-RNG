@@ -60,20 +60,20 @@ test("Chacune des 36 formes 3D est utilisée par au moins 2 auras", () => {
   }
 });
 
-test("Taille d'aura automatique : strictement croissante avec la rareté (0.72x -> 3.35x)", () => {
+test("Taille d'aura automatique : strictement croissante et très imposante sur les rares (0.70x -> 6.20x)", () => {
   const sorted = [...AURAS].sort((a, b) => a.chance - b.chance);
-  assert.equal(sorted[0].scale, 0.72);
-  assert.equal(sorted[sorted.length - 1].scale, 3.35);
+  assert.equal(sorted[0].scale, 0.7);
+  assert.equal(sorted[sorted.length - 1].scale, 6.2);
   let prev = 0;
   for (const aura of sorted) {
     assert.ok(aura.scale >= prev, `Échelle non monotone sur ${aura.name}: ${aura.scale} < ${prev}`);
     assert.equal(aura.scale, getAuraScaleForChance(aura.chance));
     prev = aura.scale;
   }
-  // Vérifie une progression marquée entre paliers
-  assert.ok(getAuraByName("Nebula").scale > getAuraByName("Earth").scale + 0.5);
-  assert.ok(getAuraByName("Chronos").scale > getAuraByName("Nebula").scale + 0.5);
-  assert.ok(getAuraByName("Omniverse").scale > getAuraByName("Chronos").scale + 0.8);
+  // Vérifie un contraste fort entre paliers (Common discret -> rares monumentales)
+  assert.ok(getAuraByName("Nebula").scale >= 2.0);
+  assert.ok(getAuraByName("Chronos").scale >= 4.0);
+  assert.ok(getAuraByName("Omniverse").scale >= 6.0);
 });
 
 test("Pricing proportionnel à la rareté : monotone et sell < buy (zéro exploit d'arbitrage)", () => {
