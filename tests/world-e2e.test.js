@@ -272,19 +272,21 @@ test("E2E : roll, protection anti-placement de bloc aura, préfixe chat, événe
   assert.equal(h.context.onPlayerAttemptChangeBlock("guest", 0, 1, 0, "Air", "Dirt"), "preventChange");
   assert.equal(h.context.onPlayerChangeBlock("guest", 0, 1, 0, "Grass", "Dirt"), "preventChange");
 
-  // Sans aura équipée, le chat reste géré nativement (`undefined`)
+  // Sans aura équipée : broadcast uniforme aussi (`Nom: message`) + return false
   const broadcastsBefore = h.broadcasts.length;
-  assert.equal(h.context.onPlayerChat("guest", "Salut !", "global"), undefined);
-  assert.equal(h.broadcasts.length, broadcastsBefore);
+  assert.equal(h.context.onPlayerChat("guest", "Salut !", "global"), false);
+  assert.equal(h.broadcasts.length, broadcastsBefore + 1);
+  const plainChatText = extractText(h.broadcasts.at(-1)).join("");
+  assert.match(plainChatText, /^[^\[\]]+: Salut !$/);
 
-  // Équipement via Sneak + Clic (plus de touche custom dédiée) -> broadcast chat + return false
+  // Équipement via Sneak + Clic (plus de touche custom dédiée) -> broadcast chat avec préfixe + return false
   const guest = h.players.get("guest");
   guest.crouching = true;
   h.context.onPlayerClick("guest", false, 0, 0, 0, "Air", null);
   guest.crouching = false;
 
   assert.equal(h.context.onPlayerChat("guest", "Hello aura!", "global"), false);
-  assert.equal(h.broadcasts.length, broadcastsBefore + 1);
+  assert.equal(h.broadcasts.length, broadcastsBefore + 2);
   const chatText = extractText(h.broadcasts.at(-1)).join("");
   assert.match(chatText, /\[.+\]\s+.+: Hello aura!/);
 

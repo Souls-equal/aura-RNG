@@ -291,27 +291,28 @@ onPlayerChangeBlock = (playerId, _x, _y, _z, fromBlock, toBlock) => {
 };
 
 onPlayerChat = (playerId, chatMessage, _channelName) => {
-  // Comme dans `christmas-party` et `Dungeon-Break`, on recompose le message
-  // via `api.broadcastMessage(...)` et on retourne `false` pour masquer la copie
-  // native (le retour de préfixe tableau n'est pas supporté de façon fiable).
+  // Comme dans `christmas-party` et `Dungeon-Break`, on recompose TOUS les
+  // messages (avec ou sans aura équipée) via `api.broadcastMessage(...)` et on
+  // retourne `false` pour masquer la copie native et garder un style uniforme.
   try {
-    const aura = store.getEquippedAura(playerId);
-    if (!aura) return undefined;
     if (!hasApi("broadcastMessage") || !hasApi("getEntityName")) return undefined;
     const name = api.getEntityName(playerId);
     if (!name) return undefined;
-    const payload = fitTextStyling(
-      [
-        icon(aura.block),
-        t(" [", PALETTE.divider),
-        bold(aura.name, aura.nameColor),
-        t("] ", PALETTE.divider),
-        t(String(name) + ": ", "white"),
-        t(String(chatMessage ?? ""), "white"),
-      ],
-      BUDGET_MESSAGE,
-    );
-    api.broadcastMessage(payload);
+    const aura = store.getEquippedAura(playerId);
+    const parts = aura
+      ? [
+          icon(aura.block),
+          t(" [", PALETTE.divider),
+          bold(aura.name, aura.nameColor),
+          t("] ", PALETTE.divider),
+          t(String(name) + ": ", "white"),
+          t(String(chatMessage ?? ""), "white"),
+        ]
+      : [
+          t(String(name) + ": ", "white"),
+          t(String(chatMessage ?? ""), "white"),
+        ];
+    api.broadcastMessage(fitTextStyling(parts, BUDGET_MESSAGE));
     return false;
   } catch (error) {
     reportError("onPlayerChat", error);
