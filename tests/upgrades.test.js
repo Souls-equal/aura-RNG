@@ -124,7 +124,7 @@ test("E2E Upgrades : Auto-Roll verrouillé au départ, achat et accélération j
   assert.equal(h.api.getPlayerDbValue("p1", "aura_total_rolls"), 1);
 
   // Monte Auto-Roll jusqu'au niveau MAX (6 -> 0.48s)
-  h.context.playerCommand("p1", "/aura money 500000");
+  h.context.playerCommand("p1", "/aura money 5000000");
   for (let lvl = 1; lvl < getUpgradeMaxLevel("autoroll"); lvl++) {
     assert.equal(h.buyShopItem("p1", "upgrades", "upg_autoroll").rejectedByEngine, false);
   }
@@ -164,7 +164,7 @@ test("E2E Upgrades : Auto-Sell LVL1 (Common seul), Gold Income, Luck, filtre Opt
   assert.match(plainText(h.shopBanners.at(-1).info), /Not enough Coins/i);
 
   // Achète Auto-Sell LVL 1 (Common) + Gold Income LVL 2 (x1.30) + Luck LVL 2 (x1.40)
-  h.context.playerCommand("p1", "/aura money 2000");
+  h.context.playerCommand("p1", "/aura money 20000");
   h.buyShopItem("p1", "upgrades", "upg_autosell");
   h.buyShopItem("p1", "upgrades", "upg_gold");
   h.buyShopItem("p1", "upgrades", "upg_gold");

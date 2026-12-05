@@ -64,7 +64,7 @@ export const UPGRADES = [
     shortDesc: "Unlock and speed up auto-rolling ([F] key).",
     /** Délai en ms par niveau (0 = verrouillé). LVL 1 = 1500 ms. */
     values: [0, 1500, 1250, 1000, 800, 620, 480],
-    costs: [60, 250, 1_000, 4_500, 20_000, 90_000],
+    costs: [500, 2_500, 12_000, 60_000, 300_000, 1_500_000],
     formatValue: (lvl, val) => (lvl <= 0 ? "Locked" : (val / 1000).toFixed(2).replace(/0$/, "") + "s"),
   },
   {
@@ -76,7 +76,7 @@ export const UPGRADES = [
     sortPriority: 970,
     shortDesc: "Permanent luck bonus on every roll.",
     values: [1.0, 1.2, 1.4, 1.65, 1.95, 2.3, 2.75, 3.3, 4.0, 4.9, 6.0],
-    costs: [50, 180, 600, 1_800, 5_500, 16_000, 50_000, 160_000, 500_000, 1_800_000],
+    costs: [400, 1_500, 5_500, 20_000, 75_000, 280_000, 1_000_000, 3_500_000, 10_000_000, 25_000_000],
     formatValue: (_lvl, val) => fmtMult(val),
   },
   {
@@ -88,7 +88,7 @@ export const UPGRADES = [
     sortPriority: 950,
     shortDesc: "Auto-sell low rolled auras right away for Coins.",
     values: [0, 1, 2, 3, 4, 5, 6, 7],
-    costs: [120, 600, 3_000, 15_000, 80_000, 450_000, 2_500_000],
+    costs: [1_000, 6_000, 30_000, 150_000, 800_000, 4_000_000, 20_000_000],
     formatValue: (lvl) => autoSellLabel(lvl),
   },
   {
@@ -100,7 +100,7 @@ export const UPGRADES = [
     sortPriority: 930,
     shortDesc: "Earn more Coins when selling or auto-selling.",
     values: [1.0, 1.15, 1.3, 1.45, 1.6, 1.75, 1.9, 2.05, 2.2, 2.35, 2.5],
-    costs: [75, 240, 750, 2_200, 6_500, 20_000, 65_000, 210_000, 700_000, 2_200_000],
+    costs: [600, 2_200, 8_000, 28_000, 100_000, 360_000, 1_200_000, 4_200_000, 12_000_000, 30_000_000],
     formatValue: (_lvl, val) => fmtMult(val),
   },
   {
@@ -112,7 +112,7 @@ export const UPGRADES = [
     sortPriority: 910,
     shortDesc: "Make the aura you wear look even bigger!",
     values: [1.0, 1.12, 1.24, 1.36, 1.48, 1.6],
-    costs: [150, 700, 3_500, 18_000, 95_000],
+    costs: [1_500, 9_000, 50_000, 350_000, 2_500_000],
     formatValue: (_lvl, val) => fmtMult(val),
   },
   {
@@ -124,7 +124,7 @@ export const UPGRADES = [
     sortPriority: 890,
     shortDesc: "Click to roll faster with shorter wait.",
     values: [1.0, 1.2, 1.45, 1.75, 2.05, 2.4],
-    costs: [80, 320, 1_300, 5_500, 24_000],
+    costs: [750, 4_000, 20_000, 110_000, 600_000],
     formatValue: (_lvl, val) => fmtMult(val),
   },
   {
@@ -136,7 +136,7 @@ export const UPGRADES = [
     sortPriority: 870,
     shortDesc: "Fill your Luck bar faster on low rolls.",
     values: [1.0, 1.3, 1.6, 2.0, 2.5, 3.0],
-    costs: [100, 450, 2_000, 9_000, 45_000],
+    costs: [900, 5_000, 28_000, 160_000, 900_000],
     formatValue: (_lvl, val) => fmtMult(val),
   },
   {
@@ -148,7 +148,7 @@ export const UPGRADES = [
     sortPriority: 850,
     shortDesc: "Chance to get a free bonus aura every roll!",
     values: [0, 0.06, 0.12, 0.2, 0.28, 0.38],
-    costs: [250, 1_200, 6_000, 30_000, 150_000],
+    costs: [2_500, 15_000, 90_000, 600_000, 4_000_000],
     formatValue: (_lvl, val) => Math.round(val * 100) + "%",
   },
 ];

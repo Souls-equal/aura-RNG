@@ -430,8 +430,9 @@ test("E2E : garde-fous nameTagInfo (zéro icône) et pire cas taille CustomTextS
   p.crouching = true;
   h.context.onPlayerClick("owner", false, 0, 0, 0, "Air", null);
   p.crouching = false;
-  // Débloque Auto-Roll LVL 1 (60 -> 0 Coins) puis teste le pire cas avec AUTO actif !
-  h.context.playerCommand("owner", "/aura money 60");
+  // Débloque Auto-Roll LVL 1 (coût exact -> 0 Coins) puis teste le pire cas avec AUTO actif !
+  const autoCost = h.getShopItems("owner", "upgrades").get("upg_autoroll").cost;
+  h.context.playerCommand("owner", `/aura money ${autoCost}`);
   h.buyShopItem("owner", "upgrades", "upg_autoroll");
   h.context.playerCommand("owner", "/aura autoroll");
   h.context.playerCommand("owner", "/aura event Astral Convergence");
@@ -558,8 +559,9 @@ test("E2E : inventaire plein -> les auras tirées (roll + Auto-Roll [F]) et /aur
   assert.equal(h.api.getPlayerDbValue("p1", "aura_total_rolls"), 1);
 
   // 2. Débloque Auto-Roll LVL 1 dans Upgrades puis active via la touche [F] (`autoroll`) -> rythme 1.5 s
-  h.api.setCurrencyAmount("p1", "money", 60);
   h.context.AuraRNG.openUpgrades("p1");
+  const autoCost = h.getShopItems("p1", "upgrades").get("upg_autoroll").cost;
+  h.api.setCurrencyAmount("p1", "money", autoCost);
   assert.equal(h.buyShopItem("p1", "upgrades", "upg_autoroll").rejectedByEngine, false);
   h.context.onPlayerPressedButton("p1", "autoroll");
   h.advanceTimeMs(500);
