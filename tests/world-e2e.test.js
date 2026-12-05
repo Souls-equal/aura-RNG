@@ -472,7 +472,7 @@ test("E2E : garde-fous nameTagInfo (zéro icône) et pire cas taille CustomTextS
     }
   }
 
-  // Vérifie le nameTagInfo du joueur, des 2 PNJ et de la statue #1 du podium
+  // Vérifie le nameTagInfo du joueur, des 2 PNJ et de la statue #1 du podium aura (0 Coins -> podium rich vide)
   assertValidNameTagInfo(p.settings.get("nameTagInfo"), "player");
   const persons = Array.from(h.entities.values()).filter((e) => e.type === "Person");
   assert.equal(persons.length, 3);

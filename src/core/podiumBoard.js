@@ -1,181 +1,124 @@
-/* Cœur pur du podium par serveur (aucun appel à `api`).
+/* Cœur pur des classements de podium par serveur (aucun appel à `api`).
  *
- * Chaque entrée représente la meilleure aura obtenue par un joueur sur ce serveur :
- *   { id, name, auraName, chance }
+ * Directement inspiré de `christmas-party/src-v2/core/leaderboard.js`,
+ * simplifié pour un stockage `LobbyDb` strictement par serveur (pas de
+ * propagation inter-serveurs).
  *
- * - `id`       : identifiant permanent (`api.getPlayerDbId`), garantit qu'un même
- *                joueur n'apparaît jamais en double même s'il change de pseudo ;
- * - `name`     : pseudo le plus récent (borné à 24 caractères) ;
- * - `auraName` : nom exact de l'aura la plus rare ;
- * - `chance`   : rareté entière (`>= 2`, ex. `100000000` pour `1/100M`).
+ * Une entrée est un objet `{ id, name, score, label? }` :
+ *   - `id`    : identifiant permanent (`api.getPlayerDbId`) pour dédupliquer ;
+ *   - `name`  : pseudo du joueur (24 car. max) ;
+ *   - `score` : entier strictement positif (`chance` d'aura ou `Coins`) ;
+ *   - `label` : libellé optionnel (ex. nom exact de l'aura pour le podium aura).
  *
- * Sérialisation JSON compacte pour `LobbyDb` :
- *   [["db-1","Alice","Omniverse",100000000],["db-2","Bob","Chronos",350000]]
- * Les lectures sont tolérantes : une donnée absente ou corrompue renvoie `[]`.
+ * Format JSON compact en `LobbyDb` :
+ *   - sans label : `[["db-1","Alice",5000]]`
+ *   - avec label : `[["db-1","Alice",100000000,"Omniverse"]]`
+ * (accepte aussi l'ancien format `[id, name, auraName, chance]` si présent).
  */
 
-import { getAuraByName } from "../data/auras.js";
+export const TOP_N = 10;
 
-/** Nombre maximal d'entrées conservées en LobbyDb (le podium affiche le top 3). */
-export const MAX_PODIUM_ENTRIES = 5;
-
-/** Parties cosmétiques lues sur les joueurs pour habiller leurs statues `Person`. */
-export const PODIUM_COSMETIC_PARTS = [
-  "skin",
-  "hat",
-  "head",
-  "eyebrows",
-  "eyes",
-  "back",
-  "body",
-  "legs",
-  "shoes",
-];
-
-/** Nettoie un pseudo joueur pour le podium (1..24 caractères). */
-export function normalizePlayerName(value) {
-  return String(value ?? "").trim().slice(0, 24);
+export function normalizeScore(value) {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return 0;
+  return Math.max(0, Math.floor(n));
 }
 
-/** Nettoie un objet de cosmétiques `Person.textures` (uniquement chaînes non vides). */
-export function sanitizeTextures(raw) {
-  const out = {};
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return out;
-  for (let i = 0; i < PODIUM_COSMETIC_PARTS.length; i++) {
-    const part = PODIUM_COSMETIC_PARTS[i];
-    const val = raw[part];
-    if (typeof val === "string") {
-      const clean = val.trim().slice(0, 48);
-      if (clean) out[part] = clean;
-    }
-  }
-  return out;
+export function normalizeName(value) {
+  return String(value === undefined || value === null ? "" : value).trim().slice(0, 24);
 }
 
-/** Valide et normalise une entrée du podium, ou renvoie `null`. */
-export function normalizePodiumEntry(raw) {
-  if (!raw || typeof raw !== "object") return null;
-  const id = String(raw.id ?? "").trim().slice(0, 64);
-  const name = normalizePlayerName(raw.name);
-  const rawAuraName = String(raw.auraName ?? "").trim();
-  if (!id || !name || !rawAuraName) return null;
-
-  const catalogAura = getAuraByName(rawAuraName);
-  const auraName = catalogAura ? catalogAura.name : rawAuraName.slice(0, 32);
-  const rawChance = catalogAura ? catalogAura.chance : Number(raw.chance);
-  if (!Number.isFinite(rawChance) || rawChance < 2) return null;
-
-  return {
-    id,
-    name,
-    auraName,
-    chance: Math.floor(rawChance),
-  };
+export function normalizeEntry(entry) {
+  if (!entry || typeof entry !== "object") return null;
+  const id = String(entry.id === undefined || entry.id === null ? "" : entry.id).trim().slice(0, 64);
+  const name = normalizeName(entry.name);
+  if (!id || !name) return null;
+  const score = normalizeScore(entry.score);
+  const label = typeof entry.label === "string" ? entry.label.trim().slice(0, 32) : "";
+  return label ? { id, name, score, label } : { id, name, score };
 }
 
-/** Trie par rareté décroissante, puis nom d'aura, puis pseudo (ordre stable). */
-export function sortPodiumEntries(entries) {
+/** Tri décroissant par score, puis pseudo croissant (ordre stable). */
+export function sortTop(entries) {
   return entries.slice().sort((a, b) => {
-    if (b.chance !== a.chance) return b.chance - a.chance;
-    if (a.auraName !== b.auraName) return a.auraName < b.auraName ? -1 : 1;
-    if (a.name !== b.name) return a.name < b.name ? -1 : 1;
-    return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+    if (b.score !== a.score) return b.score - a.score;
+    if (a.name < b.name) return -1;
+    if (a.name > b.name) return 1;
+    return 0;
   });
 }
 
-/** Insère ou met à jour un joueur sur le podium (déduplication par `id`).
- *  Un joueur garde toujours son aura la plus rare ; à rareté égale, son pseudo
- *  et le nom d'aura sont rafraîchis avec la donnée la plus récente. */
-export function upsertPodiumEntry(list, candidate, maxEntries = MAX_PODIUM_ENTRIES) {
+function dedupeBest(list) {
   const byId = new Map();
-  if (Array.isArray(list)) {
-    for (let i = 0; i < list.length; i++) {
-      const e = normalizePodiumEntry(list[i]);
-      if (!e) continue;
-      const prev = byId.get(e.id);
-      if (!prev || e.chance >= prev.chance) byId.set(e.id, e);
-    }
+  if (!Array.isArray(list)) return byId;
+  for (let i = 0; i < list.length; i++) {
+    const entry = normalizeEntry(list[i]);
+    if (!entry || entry.score === 0) continue;
+    const prev = byId.get(entry.id);
+    if (!prev || entry.score >= prev.score) byId.set(entry.id, entry);
   }
-
-  const next = normalizePodiumEntry(candidate);
-  if (next) {
-    const prev = byId.get(next.id);
-    if (!prev || next.chance > prev.chance) {
-      byId.set(next.id, next);
-    } else if (next.chance === prev.chance) {
-      byId.set(next.id, { ...prev, name: next.name, auraName: next.auraName });
-    } else if (prev.name !== next.name) {
-      // Garde l'aura la plus rare tout en mettant à jour un pseudo renommé
-      byId.set(next.id, { ...prev, name: next.name });
-    }
-  }
-
-  return sortPodiumEntries(Array.from(byId.values())).slice(0, Math.max(1, maxEntries));
+  return byId;
 }
 
-/** Sérialise la liste du podium en JSON compact pour `LobbyDb`. */
-export function packPodiumEntries(entries) {
-  if (!Array.isArray(entries) || entries.length === 0) return "";
-  const compact = [];
-  for (let i = 0; i < entries.length && compact.length < MAX_PODIUM_ENTRIES; i++) {
-    const e = normalizePodiumEntry(entries[i]);
-    if (e) compact.push([e.id, e.name, e.auraName, e.chance]);
+/** Met à jour un classement en gardant toujours le MEILLEUR score du joueur (podium aura). */
+export function upsertBest(top, candidate) {
+  const byId = dedupeBest(top);
+  const entry = normalizeEntry(candidate);
+  if (entry && entry.score > 0) {
+    const prev = byId.get(entry.id);
+    if (!prev || entry.score >= prev.score) {
+      byId.set(entry.id, entry);
+    } else if (prev.name !== entry.name) {
+      byId.set(entry.id, { ...prev, name: entry.name });
+    }
   }
-  if (compact.length === 0) return "";
-  try {
-    return JSON.stringify(compact);
-  } catch (_) {
-    return "";
-  }
+  return sortTop(Array.from(byId.values())).slice(0, TOP_N);
 }
 
-/** Désérialise une chaîne JSON `LobbyDb` en entrées triées et validées. */
-export function unpackPodiumEntries(raw) {
-  if (typeof raw !== "string" || !raw.trim()) return [];
-  let parsed;
+/** Met à jour un classement avec le score ACTUEL du joueur (podium plus riches).
+ *  Un solde à 0 retire le joueur du classement. */
+export function setScore(top, candidate) {
+  const byId = dedupeBest(top);
+  const entry = normalizeEntry(candidate);
+  if (entry) {
+    if (entry.score > 0) byId.set(entry.id, entry);
+    else byId.delete(entry.id);
+  }
+  return sortTop(Array.from(byId.values())).slice(0, TOP_N);
+}
+
+/** Top -> chaîne JSON compacte pour `LobbyDb`. */
+export function packTop(top) {
+  const clean = sortTop(Array.from(dedupeBest(top).values())).slice(0, TOP_N);
+  if (clean.length === 0) return "";
+  return JSON.stringify(
+    clean.map((e) => (e.label ? [e.id, e.name, e.score, e.label] : [e.id, e.name, e.score])),
+  );
+}
+
+/** Chaîne `LobbyDb` -> top validé et trié (jamais d'exception). */
+export function unpackTop(raw) {
+  if (raw === null || raw === undefined || raw === "") return [];
+  let parsed = null;
   try {
-    parsed = JSON.parse(raw);
+    parsed = typeof raw === "string" ? JSON.parse(raw) : raw;
   } catch (_) {
     return [];
   }
   if (!Array.isArray(parsed)) return [];
-  let out = [];
+  const entries = [];
   for (let i = 0; i < parsed.length; i++) {
     const row = parsed[i];
-    if (!Array.isArray(row) || row.length < 4) continue;
-    out = upsertPodiumEntry(out, {
-      id: row[0],
-      name: row[1],
-      auraName: row[2],
-      chance: row[3],
-    });
+    if (Array.isArray(row) && row.length >= 3) {
+      // Tolère aussi l'ancien format [id, name, auraName, chance]
+      if (row.length >= 4 && typeof row[2] === "string" && typeof row[3] === "number") {
+        entries.push({ id: row[0], name: row[1], score: row[3], label: row[2] });
+      } else {
+        entries.push({ id: row[0], name: row[1], score: row[2], label: row[3] });
+      }
+    } else if (row && typeof row === "object") {
+      entries.push(row);
+    }
   }
-  return out;
-}
-
-/** Sérialise les cosmétiques d'un joueur pour une clé `LobbyDb` séparée. */
-export function packPodiumSkin(id, textures) {
-  const cleanId = String(id ?? "").trim().slice(0, 64);
-  if (!cleanId) return "";
-  const cleanTex = sanitizeTextures(textures);
-  if (Object.keys(cleanTex).length === 0) return "";
-  try {
-    return JSON.stringify([cleanId, cleanTex]);
-  } catch (_) {
-    return "";
-  }
-}
-
-/** Désérialise `[id, textures]` depuis `LobbyDb`, ou `null`. */
-export function unpackPodiumSkin(raw) {
-  if (typeof raw !== "string" || !raw.trim()) return null;
-  try {
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed) || parsed.length < 2) return null;
-    const id = String(parsed[0] ?? "").trim();
-    if (!id) return null;
-    return { id, textures: sanitizeTextures(parsed[1]) };
-  } catch (_) {
-    return null;
-  }
+  return sortTop(Array.from(dedupeBest(entries).values())).slice(0, TOP_N);
 }

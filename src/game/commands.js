@@ -43,7 +43,7 @@ function showHelp(playerId, owner) {
       icon("fa-solid fa-crown", PALETTE.gold),
       bold(" Owner Help\n", PALETTE.gold),
       bold("/aura npc <sell|market|reset|respawn>\n", PALETTE.gold),
-      bold("/aura podium <turn|refresh|reset>\n", PALETTE.gold),
+      bold("/aura podium <turn|refresh|reset> [aura|rich]\n", PALETTE.gold),
       bold("/aura restock", PALETTE.market), t(" - 6 new Market auras\n", PALETTE.soft),
       bold("/aura event <name|random|end>\n", PALETTE.brand),
       bold("/aura give <aura> [num]", PALETTE.success), t(" | ", PALETTE.divider),
@@ -125,30 +125,54 @@ export function handlePlayerCommand(playerId, rawCommand) {
 
   if (sub === "podium" || sub === "top") {
     const action = (parts[2] || "").toLowerCase();
-    if (!action || action === "show" || action === "list") {
-      const top = podium.getTopThree();
-      if (top.length === 0) {
+    const target = (parts[3] || "all").toLowerCase();
+    if (!action || action === "show" || action === "list" || action === "aura" || action === "rich") {
+      const showAura = action !== "rich";
+      const showRich = action !== "aura";
+      const topAura = showAura ? podium.getTopThree("aura") : [];
+      const topRich = showRich ? podium.getTopThree("rich") : [];
+      if (topAura.length === 0 && topRich.length === 0) {
         sendInfo(playerId, [t("No players are on the podium yet. Click to roll!", PALETTE.soft)]);
         return true;
       }
-      const msg = [
-        icon("fa-solid fa-trophy", PALETTE.gold),
-        bold(" Server Top 3 Podium", PALETTE.gold),
-      ];
-      for (let i = 0; i < top.length; i++) {
-        const entry = top[i];
-        const slot = PODIUM_CONFIG.slots[i];
-        const aura = getAuraByName(entry.auraName);
-        msg.push(
-          t("\n", PALETTE.text),
-          bold(slot.rank + " " + slot.label + ": ", slot.color),
-          bold(entry.name, PALETTE.text),
-          t(" - ", PALETTE.divider),
-          bold(entry.auraName, aura ? aura.nameColor : PALETTE.brand),
-          t(" (1/" + formatCompact(entry.chance) + ")", PALETTE.soft),
-        );
+      if (showAura && topAura.length > 0) {
+        const msg = [
+          icon("fa-solid fa-trophy", PALETTE.gold),
+          bold(" Server Top 3 - Rarest Aura", PALETTE.gold),
+        ];
+        for (let i = 0; i < topAura.length; i++) {
+          const entry = topAura[i];
+          const slot = PODIUM_CONFIG.aura.slots[i];
+          const aura = entry.label ? getAuraByName(entry.label) : null;
+          msg.push(
+            t("\n", PALETTE.text),
+            bold(slot.rank + ": ", slot.color),
+            bold(entry.name, PALETTE.text),
+            t(" - ", PALETTE.divider),
+            bold(entry.label || "Aura", aura ? aura.nameColor : PALETTE.brand),
+            t(" (1/" + formatCompact(entry.score) + ")", PALETTE.soft),
+          );
+        }
+        sendChat(playerId, msg);
       }
-      sendChat(playerId, msg);
+      if (showRich && topRich.length > 0) {
+        const msg = [
+          icon("Gold Coin"),
+          bold(" Server Top 3 - Richest", PALETTE.gold),
+        ];
+        for (let i = 0; i < topRich.length; i++) {
+          const entry = topRich[i];
+          const slot = PODIUM_CONFIG.rich.slots[i];
+          msg.push(
+            t("\n", PALETTE.text),
+            bold(slot.rank + ": ", slot.color),
+            bold(entry.name, PALETTE.text),
+            t(" - ", PALETTE.divider),
+            bold(formatNumber(entry.score) + " Coins", PALETTE.gold),
+          );
+        }
+        sendChat(playerId, msg);
+      }
       return true;
     }
 
@@ -157,22 +181,22 @@ export function handlePlayerCommand(playerId, rawCommand) {
       return true;
     }
     if (action === "turn" || action === "rotate") {
-      const nextYaw = podium.turnPodium(Math.PI / 2);
+      const nextYaw = podium.turnPodium(target, Math.PI / 2);
       const deg = Math.round((nextYaw * 180) / Math.PI) % 360;
       sendSuccess(playerId, [t(`Podium turned (${deg} deg).`, PALETTE.soft)]);
       return true;
     }
     if (action === "refresh" || action === "respawn") {
-      podium.refreshPodium();
+      podium.refreshPodium(target);
       sendSuccess(playerId, [t("Podium statues refreshed!", PALETTE.soft)]);
       return true;
     }
     if (action === "reset" || action === "clear") {
-      podium.resetPodium();
+      podium.resetPodium(target);
       sendSuccess(playerId, [t("Server podium cleared!", PALETTE.soft)]);
       return true;
     }
-    sendError(playerId, [t("Type: /aura podium [turn|refresh|reset]", PALETTE.error)]);
+    sendError(playerId, [t("Type: /aura podium [turn|refresh|reset] [aura|rich]", PALETTE.error)]);
     return true;
   }
 

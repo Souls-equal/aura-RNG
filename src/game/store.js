@@ -18,11 +18,21 @@ const discoveredCache = new Map();
 const moneyCache = new Map();
 /** Cache des préférences en session. */
 const autoRollSet = new Set();
-/** Listener optionnel appelé quand une aura est enregistrée (ex. podium serveur). */
+/** Listeners optionnels appelés pour synchroniser les podiums serveur. */
 let auraRecordedHook = null;
+let moneyChangedHook = null;
 
 export function registerAuraRecordedHook(fn) {
   auraRecordedHook = typeof fn === "function" ? fn : null;
+}
+
+export function registerMoneyChangedHook(fn) {
+  moneyChangedHook = typeof fn === "function" ? fn : null;
+}
+
+function notifyMoneyChanged(playerId, amount) {
+  if (!moneyChangedHook) return;
+  try { moneyChangedHook(playerId, amount); } catch (_) {}
 }
 
 function readPlayerDb(playerId, key, fallback = null) {
@@ -163,6 +173,7 @@ export function setPlayerMoney(playerId, amount) {
     }
   }
   writePlayerDb(playerId, DB_KEYS.money, clean);
+  notifyMoneyChanged(playerId, clean);
   return clean;
 }
 
@@ -185,6 +196,7 @@ export function addPlayerMoney(playerId, delta, trackEarned = true) {
     }
   }
   writePlayerDb(playerId, DB_KEYS.money, next);
+  notifyMoneyChanged(playerId, next);
 
   if (trackEarned && applied > 0) {
     const prevEarned = getTotalEarned(playerId);
@@ -197,6 +209,7 @@ export function addPlayerMoney(playerId, delta, trackEarned = true) {
 export function syncMoneyAfterShopPurchase(playerId) {
   const current = getPlayerMoney(playerId);
   writePlayerDb(playerId, DB_KEYS.money, current);
+  notifyMoneyChanged(playerId, current);
   return current;
 }
 
