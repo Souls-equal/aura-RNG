@@ -229,6 +229,17 @@ export function setSellSelection(playerId, auraName) {
   writePlayerDb(playerId, DB_KEYS.sellSelected, auraName);
 }
 
+export function getSellMaxTierId(playerId) {
+  const raw = readPlayerDb(playerId, DB_KEYS.sellMaxTier, "uncommon");
+  return typeof raw === "string" && raw.length > 0 ? raw : "uncommon";
+}
+
+export function setSellMaxTierId(playerId, tierId) {
+  const clean = typeof tierId === "string" && tierId.length > 0 ? tierId : "uncommon";
+  writePlayerDb(playerId, DB_KEYS.sellMaxTier, clean);
+  return clean;
+}
+
 // =========================================================================
 // PRÉFÉRENCES JOUEUR
 // =========================================================================

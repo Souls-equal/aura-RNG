@@ -222,6 +222,7 @@ export const DB_KEYS = {
   equippedAura: "equippedAura",
   money: "money",
   sellSelected: "sell_selected_aura",
+  sellMaxTier: "aura_sell_max_tier",
   totalRolls: "aura_total_rolls",
   totalEarned: "aura_total_earned",
   bestChance: "aura_best_chance",

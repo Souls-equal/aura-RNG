@@ -199,3 +199,11 @@ export function getTierForChance(chance) {
 export function getTierById(id) {
   return TIER_BY_ID[id] || TIERS[0];
 }
+
+/** Retourne la borne supérieure exclusive (`chance < max`) pour vendre toutes
+ *  les auras d'un palier donné et en dessous (`Infinity` pour le dernier). */
+export function getTierMaxChanceExclusive(tierId) {
+  const idx = TIERS.findIndex((tier) => tier.id === tierId);
+  if (idx < 0) return TIERS[1]?.minChance ?? Infinity;
+  return idx + 1 < TIERS.length ? TIERS[idx + 1].minChance : Infinity;
+}
