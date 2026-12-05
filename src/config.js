@@ -1,0 +1,237 @@
+/* Configuration globale d'Aura RNG v2.
+ *
+ * Toutes les valeurs de gameplay, d'économie, de rotation du shop périodique,
+ * de positions NPC par défaut et de palette visuelle sont regroupées ici pour
+ * pouvoir ajuster le jeu sans fouiller dans la logique.
+ */
+
+export const GAME_TITLE = "Aura RNG";
+export const TICKS_PER_SECOND = 20;
+
+/** Devise native Bloxd (`api.setCurrency`) + clé miroir en PlayerDb. */
+export const CURRENCY = {
+  id: "money",
+  dbKey: "money",
+  icon: "coins",
+  iconColour: "#FACC15",
+  label: "Coins",
+};
+
+/** Paramètres du système de tirage (RNG) et de Luck / Pity. */
+export const RNG_CONFIG = {
+  maxRollsPerTick: 4,
+  baseCooldownMs: 450,
+  minCooldownMs: 180,
+  maxQueuePerPlayer: 3,
+  autoRollIntervalMs: 600,
+  /** Au-dessous de ce seuil (1/X), le joueur gagne de la Luck (pity). */
+  pityThresholdChance: 50,
+  maxLuckStacks: 25,
+  /** Chaque stack de Luck ajoute +8% de multiplicateur (25 stacks = x3.0). */
+  luckPerStackBonus: 0.08,
+  /** A partir de 1/X, le drop est annoncé à tout le lobby. */
+  broadcastChance: 500,
+  /** A partir de 1/X, célébration majeure (écran + secousse caméra + feux). */
+  majorCelebrationChance: 1000,
+  /** A partir de 1/X, son diffusé à tout le lobby. */
+  globalSoundChance: 5000,
+  /** Capacité standard d'un inventaire Bloxd (slots 0..45). */
+  inventorySlots: 46,
+};
+
+/** Paramètres de la formule de prix (src/core/pricing.js).
+ *  sell = max(minSell, round(baseFactor * chance^exponent))
+ *  buy  = roundNice(sell * buyMultiplier)  — toujours strictement > sell.
+ */
+export const PRICING_CONFIG = {
+  baseFactor: 4,
+  exponent: 0.85,
+  minSellValue: 2,
+  buyMultiplier: 3.2,
+  minBuyValue: 15,
+};
+
+/** Paramètres des événements mondiaux. */
+export const EVENT_CONFIG = {
+  /** Pause entre deux événements (ticks : 1800 = 90 s). */
+  cooldownTicks: 90 * TICKS_PER_SECOND,
+  /** Délai initial avant le premier événement après démarrage (ticks : 45 s). */
+  initialDelayTicks: 45 * TICKS_PER_SECOND,
+  /** Rappel dans le chat toutes les X ticks (60 s). */
+  announceIntervalTicks: 60 * TICKS_PER_SECOND,
+  /** Sauvegarde périodique en LobbyDb (toutes les 10 s). */
+  saveIntervalTicks: 10 * TICKS_PER_SECOND,
+};
+
+/** Paramètres du shop périodique (6 auras totalement aléatoires). */
+export const MARKET_CONFIG = {
+  slotCount: 6,
+  /** Durée d'une rotation en secondes (300 s = 5 minutes). */
+  rotationDurationSec: 300,
+  /** Durée pendant laquelle les nouveaux articles portent le badge "NEW". */
+  newBadgeWindowSec: 45,
+  /** Préfixe des clés de persistance LobbyDb. */
+  dbPrefix: "aura_market_",
+};
+
+/** Catégories du Shop Bloxd. */
+export const SHOP_CATEGORIES = {
+  sell: {
+    key: "sell",
+    title: "Sell",
+    sortPriority: 100,
+  },
+  market: {
+    key: "market",
+    title: "Aura Market",
+    sortPriority: 90,
+  },
+  options: {
+    key: "options",
+    title: "Options",
+    sortPriority: 50,
+  },
+};
+
+/** Limite de tuiles de vente directe par joueur (en plus du sélecteur complet). */
+export const MAX_DIRECT_SELL_TILES = 24;
+
+/** Paramètres des particules d'auras et ornements 3D. */
+export const AURA_FX_CONFIG = {
+  /** Cadence d'émission des formes 3D (tous les 3 ticks ≈ 6.6 Hz). */
+  emitEveryTicks: 3,
+  defaultScale: 1.2,
+  minScale: 0.6,
+  maxScale: 2.5,
+  scalePresets: [
+    { label: "Compact (0.8x)", value: 0.8 },
+    { label: "Normal (1.2x)", value: 1.2 },
+    { label: "Large (1.6x)", value: 1.6 },
+    { label: "Grand (2.2x)", value: 2.2 },
+  ],
+  /** Réduit le budget particules par joueur si le lobby est très peuplé. */
+  crowdedLobbyThreshold: 12,
+  /** Plafond d'émetteurs ParticleEmitter persistants (limite moteur = 400 meshes). */
+  maxPersistentEmitters: 40,
+  /** Distance d'affichage des particules selon la rareté. */
+  baseHideDist: 28,
+  rareHideDist: 42,
+  mythicHideDist: 60,
+};
+
+/** Positions par défaut des PNJ interactifs (modifiables en jeu via `/aura npc`). */
+export const DEFAULT_NPCS = {
+  sell: {
+    id: "sell",
+    name: "Aura Broker",
+    subtitle: "Sell your auras for Coins",
+    promptLabel: "Sell Auras",
+    promptIcon: "Gold Coin",
+    promptColor: "#FDE047",
+    skin: "piggy_banker",
+    pose: "standing",
+    position: [6, 1, 0],
+    lookAt: [0, 1, 0],
+    categoryKey: SHOP_CATEGORIES.sell.key,
+    tagColor: "#FDE047",
+    borderColor: "#FACC15",
+    ringColor: [250, 204, 21],
+    voice: "lively",
+    dialogueLines: [
+      "Welcome! Ready to trade your spare auras for [[Gold Coin]] Coins?",
+      "Every aura has a fair value based on its rarity. Take a look!",
+      "Tip: use Sell Duplicates to clean up your bag in one click.",
+    ],
+  },
+  market: {
+    id: "market",
+    name: "Aura Merchant",
+    subtitle: "6 random auras each rotation",
+    promptLabel: "Open Aura Market",
+    promptIcon: "Astral Shard",
+    promptColor: "#C4B5FD",
+    skin: "portal_mage",
+    pose: "standing",
+    position: [-6, 1, 0],
+    lookAt: [0, 1, 0],
+    categoryKey: SHOP_CATEGORIES.market.key,
+    tagColor: "#C4B5FD",
+    borderColor: "#A78BFA",
+    ringColor: [167, 139, 250],
+    voice: "posh",
+    dialogueLines: [
+      "Six completely random auras, freshly stocked. Even the rarest can appear!",
+      "Check back before the timer runs out — my stock shifts every rotation.",
+      "Looking for something legendary? Spend your [[Gold Coin]] wisely!",
+    ],
+  },
+};
+
+export const NPC_CONFIG = {
+  /** Fréquence de vérification d'existence/chunk des PNJ (ticks). */
+  ensureIntervalTicks: 20,
+  /** Fréquence de l'anneau ambiant discret autour des PNJ (ticks). */
+  ringIntervalTicks: 10,
+  /** Cooldown anti-spam pour l'interaction PNJ (ms). */
+  interactCooldownMs: 350,
+  /** Durée d'affichage du dialogue PNJ (ms). */
+  dialogueDurationMs: 4200,
+  dbPrefix: "aura_npc_",
+};
+
+/** Pistes musicales officielles proposées dans le menu Options. */
+export const MUSIC_TRACKS = [
+  { id: "off", label: "Off", song: null },
+  { id: "dreamless", label: "Dreamless Sleep", song: "Adigold - Dreamless Sleep" },
+  { id: "ethereal", label: "Ethereal Space", song: "snowflake-Ethereal-Space" },
+  { id: "wonder", label: "The Wonder", song: "Adigold - The Wonder" },
+  { id: "frozen", label: "Frozen Skies", song: "Adigold - Frozen Skies" },
+  { id: "town", label: "Town Theme", song: "TownTheme" },
+];
+
+/** Boutons rapides natifs (`customButtons`). */
+export const CUSTOM_BUTTONS = [
+  { id: "roll", icon: "dice", keycode: "KeyR", description: "Roll Aura" },
+  { id: "autoroll", icon: "arrows-rotate", keycode: "KeyG", description: "Auto-Roll" },
+  { id: "equip", icon: "star", keycode: "KeyF", description: "Equip Held" },
+  { id: "market", icon: "store", keycode: "KeyB", description: "Aura Market" },
+];
+
+/** Palette de couleurs CSS claires, propres et lisibles (strictement hex/rgba). */
+export const PALETTE = {
+  brand: "#7DD3FC",
+  brandStrong: "#38BDF8",
+  text: "#F1F5F9",
+  soft: "#CBD5E1",
+  muted: "#94A3B8",
+  divider: "#475569",
+  gold: "#FDE047",
+  goldStrong: "#FACC15",
+  success: "#4ADE80",
+  luck: "#6EE7B7",
+  warn: "#FBBF24",
+  error: "#F87171",
+  market: "#C4B5FD",
+  marketStrong: "#A78BFA",
+  event: "#93C5FD",
+  panelDark: "rgba(15, 23, 42, 0.84)",
+  panelSub: "rgba(15, 23, 42, 0.72)",
+  barBg: "rgba(30, 41, 59, 0.85)",
+};
+
+/** Clés PlayerDb (compatibles avec les anciennes sauvegardes `equippedAura`, `money`, `auraScale`). */
+export const DB_KEYS = {
+  equippedAura: "equippedAura",
+  money: "money",
+  auraScale: "auraScale",
+  sellSelected: "sell_selected_aura",
+  totalRolls: "aura_total_rolls",
+  totalEarned: "aura_total_earned",
+  bestChance: "aura_best_chance",
+  bestName: "aura_best_name",
+  discovered: "aura_discovered_v2",
+  meshEnabled: "aura_mesh_fx",
+  musicId: "aura_music_id",
+  autoRoll: "aura_autoroll",
+  currencyMigrated: "aura_currency_migrated_v1",
+};
