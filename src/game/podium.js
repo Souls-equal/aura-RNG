@@ -1,546 +1,318 @@
-/* Podium 3D par serveur (Top 3 des auras les plus rares obtenues).
+/* Per-server lobby podiums, based directly on `christmas-party/src-v2/game/podium.js`
+ * and simplified to LobbyDb only (no cross-server virus sync, no variation check).
  *
- * Emplacements (du plus haut au plus bas) :
- *   1. Gold   (1st) : [1123, 1016, 1087]
- *   2. Silver (2nd) : [1121, 1015, 1087]
- *   3. Bronze (3rd) : [1125, 1014, 1087]
+ * Only our distinctly named `Person` meshes are adopted after a World Code reload;
+ * no unrelated entities are removed. All work retries on tick.
  *
- * Inspiré du podium de `christmas-party` :
- *   - Persisté par serveur dans `LobbyDb` (`aura_podium_top_v1` + skins séparés
- *     pour rester loin sous la limite ~800 car. par valeur QuickJS) ;
- *   - N'adopte/supprime QUE ses propres statues (`AuraRNGPodium:1..3`) après
- *     un rechargement de World Code (zéro doublon, zéro entité tierce touchée) ;
- *   - Copie les cosmétiques du joueur (`api.getPlayerCosmetic`) et les sauvegarde
- *     pour garder son apparence même hors ligne ;
- *   - Attache le bloc rotatif de son aura la plus rare sur `HeadMesh` + léger
- *     anneau de particules (couleur médaille + étincelle de l'aura) ;
- *   - `nameTagInfo` strictement `StyledText[]` via `sanitizeNameTag`.
+ * Podiums (Gold highest -> Bronze lowest):
+ *   - aura : [1123, 1016, 1087] (1st), [1121, 1015, 1087] (2nd), [1125, 1014, 1087] (3rd)
+ *   - rich : [1150, 1016, 1087] (1st), [1150, 1015, 1085] (2nd), [1150, 1014, 1089] (3rd)
  */
 
-import { PALETTE, PODIUM_CONFIG } from "../config.js";
+import { PALETTE, PODIUM_COLORS, PODIUM_CONFIG } from "../config.js";
 import { getAuraByName } from "../data/auras.js";
-import { getTierById } from "../data/tiers.js";
-import {
-  packPodiumEntries,
-  packPodiumSkin,
-  PODIUM_COSMETIC_PARTS,
-  sanitizeTextures,
-  unpackPodiumEntries,
-  unpackPodiumSkin,
-  upsertPodiumEntry,
-} from "../core/podiumBoard.js";
+import { packTop, setScore, unpackTop, upsertBest } from "../core/podiumBoard.js";
 import { formatCompact, formatNumber } from "../utils/format.js";
-import { getNow, getOnlinePlayers, hasApi, reportError } from "../utils/safe.js";
-import { bold, fitTextStyling, icon, sanitizeNameTag, t } from "../utils/text.js";
-import { playPodiumAmbientFx } from "./auraShapes.js";
-import { playSound, showDialogue } from "./hud.js";
-import { readLobbyDb, removeLobbyDb, writeLobbyDb } from "./store.js";
+import { hasApi } from "../utils/safe.js";
+import { bold, sanitizeNameTag, t } from "../utils/text.js";
 
-const KEY_TOP = PODIUM_CONFIG.dbPrefix + "top_v1";
-const KEY_YAW = PODIUM_CONFIG.dbPrefix + "yaw";
-const skinKeyFor = (slotIndex) => PODIUM_CONFIG.dbPrefix + "skin_" + slotIndex;
-const markerFor = (slotIndex) => "AuraRNGPodium:" + (slotIndex + 1);
+const parts = ["skin", "hat", "head", "eyebrows", "eyes", "back", "body", "legs", "shoes"];
+const reported = new Set();
+let ticks = 0;
 
-const SLOTS = PODIUM_CONFIG.slots;
-const entityIds = SLOTS.map(() => null);
-const signatures = SLOTS.map(() => null);
-/** playerId -> timestamp ms du dernier clic sur une statue. */
-const lastInteractAt = new Map();
-/** dbId -> textures sauvegardées des joueurs du top 3. */
-const savedSkins = new Map();
+function makePodium(cfg, subtitleFn) {
+  return {
+    cfg,
+    subtitleFn,
+    ids: [null, null, null],
+    signatures: [null, null, null],
+  };
+}
 
-let board = [];
-let yawRad = PODIUM_CONFIG.defaultYaw;
-let loaded = false;
-let tickCounter = 0;
+const auraPodium = makePodium(PODIUM_CONFIG.aura, (entry) => {
+  const aura = entry.label ? getAuraByName(entry.label) : null;
+  const auraName = aura ? aura.name : (entry.label || "Aura");
+  const auraColor = aura ? aura.nameColor : PALETTE.brand;
+  return [bold(auraName, auraColor), t(" (1/" + formatCompact(entry.score) + ")", PALETTE.soft)];
+});
 
-function getPlayerKey(playerId) {
-  if (hasApi("getPlayerDbId")) {
-    try {
-      const dbId = api.getPlayerDbId(playerId);
-      if (dbId !== null && dbId !== undefined && String(dbId).trim()) {
-        return String(dbId).trim();
-      }
-    } catch (_) {}
-  }
+const richPodium = makePodium(PODIUM_CONFIG.rich, (entry) => [
+  bold(formatNumber(entry.score) + " Coins", PODIUM_COLORS.gold),
+]);
+
+const ALL_PODIUMS = [auraPodium, richPodium];
+
+function byName(kind) {
+  if (kind === "rich" || kind === "money" || kind === "coins") return [richPodium];
+  if (kind === "aura" || kind === "auras") return [auraPodium];
+  return ALL_PODIUMS;
+}
+
+function report(key, error) {
+  if (reported.has(key)) return;
+  reported.add(key);
+  try {
+    api.log("[Aura RNG podium] " + key + ": " + (error && error.message ? error.message : String(error)));
+  } catch (_) {}
+}
+
+function playerKey(playerId) {
+  try {
+    const dbId = api.getPlayerDbId(playerId);
+    if (dbId !== null && dbId !== undefined && dbId !== "") return String(dbId);
+  } catch (_) {}
   return String(playerId);
 }
 
-function getPlayerName(playerId) {
-  if (hasApi("getEntityName")) {
-    try {
-      const name = api.getEntityName(playerId);
-      if (typeof name === "string" && name.trim()) return name.trim();
-    } catch (_) {}
-  }
+function playerName(playerId) {
+  try {
+    const name = api.getEntityName(playerId);
+    if (typeof name === "string" && name.trim()) return name.trim();
+  } catch (_) {}
   return "Player";
 }
 
-function readOnlineCosmetics(playerId) {
-  const out = {};
-  if (!hasApi("getPlayerCosmetic")) return out;
-  for (let i = 0; i < PODIUM_COSMETIC_PARTS.length; i++) {
-    const part = PODIUM_COSMETIC_PARTS[i];
-    try {
-      const val = api.getPlayerCosmetic(playerId, part);
-      if (typeof val === "string" && val.trim()) out[part] = val.trim();
-    } catch (_) {}
-  }
-  return sanitizeTextures(out);
+function marker(podium, i) {
+  return podium.cfg.markerPrefix + (i + 1);
 }
 
-function texturesForEntry(entry, onlinePlayers) {
-  if (!entry) return {};
-  for (let i = 0; i < onlinePlayers.length; i++) {
-    const pid = onlinePlayers[i];
-    if (getPlayerKey(pid) !== entry.id) continue;
-    const live = readOnlineCosmetics(pid);
-    if (Object.keys(live).length > 0) {
-      savedSkins.set(entry.id, live);
-      return live;
-    }
-    break;
-  }
-  return savedSkins.get(entry.id) || {};
-}
-
-function isChunkLoadedAt(pos) {
-  const bx = Math.floor(pos[0]);
-  const by = Math.floor(pos[1]);
-  const bz = Math.floor(pos[2]);
-  if (hasApi("isBlockInLoadedChunk")) {
-    try {
-      return Boolean(api.isBlockInLoadedChunk(bx, by, bz));
-    } catch (_) {}
-  }
-  if (hasApi("getBlock")) {
-    try {
-      return api.getBlock(bx, by - 1, bz) !== "Unloaded";
-    } catch (_) {
-      return false;
-    }
-  }
-  return true;
-}
-
-export function loadPodiumState() {
-  if (loaded) return;
-  loaded = true;
-  board = unpackPodiumEntries(readLobbyDb(KEY_TOP, ""));
-  savedSkins.clear();
-  for (let i = 0; i < SLOTS.length; i++) {
-    const skin = unpackPodiumSkin(readLobbyDb(skinKeyFor(i), ""));
-    if (skin && Object.keys(skin.textures).length > 0) {
-      savedSkins.set(skin.id, skin.textures);
-    }
-  }
-  const rawYaw = readLobbyDb(KEY_YAW, null);
-  const parsedYaw = Number(rawYaw);
-  yawRad = rawYaw !== null && rawYaw !== "" && Number.isFinite(parsedYaw)
-    ? parsedYaw
-    : PODIUM_CONFIG.defaultYaw;
-}
-
-export function savePodiumState() {
-  if (!loaded) return;
-  const packed = packPodiumEntries(board);
-  if (packed) writeLobbyDb(KEY_TOP, packed);
-  else removeLobbyDb(KEY_TOP);
-
-  for (let i = 0; i < SLOTS.length; i++) {
-    const entry = board[i];
-    const tex = entry ? savedSkins.get(entry.id) : null;
-    const packedSkin = entry && tex ? packPodiumSkin(entry.id, tex) : "";
-    if (packedSkin) writeLobbyDb(skinKeyFor(i), packedSkin);
-    else removeLobbyDb(skinKeyFor(i));
-  }
-}
-
-/** Retourne une copie du top 3 actuel de ce serveur. */
-export function getTopThree() {
-  if (!loaded) loadPodiumState();
-  return board.slice(0, SLOTS.length).map((e) => ({ ...e }));
-}
-
-export function getPodiumEntityId(slotIndex) {
-  const id = entityIds[slotIndex];
-  return id === undefined ? null : id;
-}
-
-function getSlotByEntity(targetEId) {
-  if (targetEId === null || targetEId === undefined) return -1;
-  for (let i = 0; i < entityIds.length; i++) {
-    if (entityIds[i] === targetEId) return i;
-  }
-  return -1;
-}
-
-/** Enregistre la meilleure aura d'un joueur sur le podium de ce serveur.
- *  Met immédiatement les statues à jour si le top 3 ou un skin a changé. */
-export function recordPlayerBestAura(playerId, aura, options = null) {
-  if (!playerId || !aura || !aura.name) return false;
-  if (!loaded) loadPodiumState();
-
-  const id = getPlayerKey(playerId);
-  const name = getPlayerName(playerId);
-  const before = packPodiumEntries(board);
-  const next = upsertPodiumEntry(board, {
-    id,
-    name,
-    auraName: aura.name,
-    chance: aura.chance,
-  });
-  const after = packPodiumEntries(next);
-  const topChanged = before !== after;
-  board = next;
-
-  const rankIndex = board.findIndex((e) => e.id === id);
-  const shouldReadSkin = rankIndex >= 0
-    && rankIndex < SLOTS.length
-    && (topChanged || (options && options.refreshSkin) || !savedSkins.has(id));
-  let skinChanged = false;
-  if (shouldReadSkin) {
-    const live = readOnlineCosmetics(playerId);
-    if (Object.keys(live).length > 0) {
-      const prevJson = JSON.stringify(savedSkins.get(id) || {});
-      const nextJson = JSON.stringify(live);
-      if (prevJson !== nextJson) {
-        savedSkins.set(id, live);
-        skinChanged = true;
-      }
-    }
-  }
-
-  if (topChanged || skinChanged) {
-    savePodiumState();
-    ensurePodium();
-    return true;
-  }
-  return false;
-}
-
-function removeSlotEntity(slotIndex) {
-  const id = entityIds[slotIndex];
-  if (id === null || id === undefined) return true;
-  if (!hasApi("deleteMeshEntity")) {
-    entityIds[slotIndex] = null;
-    signatures[slotIndex] = null;
-    return true;
-  }
+function readYaw(podium) {
   try {
-    const res = api.deleteMeshEntity(id);
-    if (res === false) return false;
-    entityIds[slotIndex] = null;
-    signatures[slotIndex] = null;
+    const raw = api.getLobbyDbValue(podium.cfg.yawKey);
+    const val = Number(raw);
+    if (raw !== null && raw !== undefined && raw !== "" && Number.isFinite(val)) return val;
+  } catch (_) {}
+  return podium.cfg.defaultYaw;
+}
+
+function remove(podium, i) {
+  const id = podium.ids[i];
+  if (id == null) return true;
+  try {
+    if (!api.deleteMeshEntity(id)) return false;
+    podium.ids[i] = null;
+    podium.signatures[i] = null;
     return true;
   } catch (error) {
-    reportError("podiumRemove:" + (slotIndex + 1), error);
+    report(podium.cfg.id + " remove " + (i + 1), error);
     return false;
   }
 }
 
-function adoptExistingStatue(slotIndex, pos, onlinePlayers, mobs) {
-  if (!hasApi("getEntitiesInRect") || !hasApi("getEntityName")) return null;
-  const [x, y, z] = pos;
-  let nearby;
-  try {
-    nearby = api.getEntitiesInRect([x - 0.5, y - 0.5, z - 0.5], [x + 0.5, y + 0.5, z + 0.5]);
-  } catch (error) {
-    reportError("podiumScan:" + (slotIndex + 1), error);
-    return undefined; // signale un échec de scan -> ne pas dupliquer
-  }
-  if (!Array.isArray(nearby)) return undefined;
-  const targetMarker = markerFor(slotIndex);
-  for (let i = 0; i < nearby.length; i++) {
-    const candidate = nearby[i];
-    if (onlinePlayers.includes(candidate) || mobs.includes(candidate)) continue;
+function texturesFor(entry, players) {
+  const textures = {};
+  const player = players.find((id) => playerKey(id) === entry.id);
+  if (player == null || !hasApi("getPlayerCosmetic")) return textures;
+  for (const part of parts) {
     try {
-      if (api.getEntityName(candidate) === targetMarker) return candidate;
-    } catch (_) {}
-  }
-  return null;
-}
-
-function applyStatueVisuals(eId, slot, entry, aura, textures) {
-  const opts = { size: 1, pose: "standing", textures, hideDist: 95 };
-  if (hasApi("updateMeshEntity")) {
-    try {
-      api.updateMeshEntity(eId, "Person", opts);
+      const value = api.getPlayerCosmetic(player, part);
+      if (typeof value === "string" && value) textures[part] = value;
     } catch (error) {
-      reportError("podiumUpdate:" + slot.rank, error);
+      report("cosmetic " + part, error);
     }
   }
+  return textures;
+}
 
-  if (hasApi("setTargetedPlayerSettingForEveryone")) {
-    try { api.setTargetedPlayerSettingForEveryone(eId, "canAttack", false, true); } catch (_) {}
-    try { api.setTargetedPlayerSettingForEveryone(eId, "interactable", true, true); } catch (_) {}
-    try { api.setTargetedPlayerSettingForEveryone(eId, "lockHeadToBody", true, true); } catch (_) {}
-
-    const promptIcon = aura ? aura.block : "Gold Coin";
-    try {
-      api.setTargetedPlayerSettingForEveryone(
-        eId,
-        "interactionPrompt",
-        fitTextStyling([icon(promptIcon), " ", bold(slot.rank + " " + slot.label, slot.color)], 350),
-        true,
-      );
-    } catch (_) {}
-
-    const auraTitle = aura ? aura.name : entry.auraName;
-    const auraColor = aura ? aura.nameColor : PALETTE.brand;
-    const chanceText = " (1/" + formatCompact(entry.chance) + ")";
-    const tagInfo = sanitizeNameTag({
-      content: [
-        bold("\u2726 " + slot.rank + " " + slot.label + " \u2726 ", slot.color),
-        bold(entry.name, PALETTE.text),
-      ],
-      subtitle: [
-        bold(auraTitle, auraColor),
-        t(chanceText, PALETTE.soft),
-      ],
-      backgroundColor: PALETTE.panelDark,
-      subtitleBackgroundColor: PALETTE.panelSub,
-      healthbar: { display: "never" },
-      border: {
-        colour: slot.borderColor,
-        style: "glow",
-        width: "2px",
-        applyTo: "nametag",
-      },
-    });
-    if (tagInfo) {
-      try {
-        api.setTargetedPlayerSettingForEveryone(eId, "nameTagInfo", tagInfo, true);
-      } catch (error) {
-        reportError("podiumNameTag:" + slot.rank, error);
-      }
-    }
-  }
-
-  // Bloc rotatif de l'aura la plus rare au-dessus de la tête de la statue
-  if (hasApi("updateEntityNodeMeshAttachment")) {
-    try {
-      if (aura && aura.block) {
-        api.updateEntityNodeMeshAttachment(
-          eId,
-          "HeadMesh",
-          "BloxdBlock",
-          {
-            blockName: aura.block,
-            size: slot.headBlockSize,
-            autoRotate: true,
-            hideDist: 95,
-          },
-          [0, 0.88, 0],
-          [0, 0, 0],
-        );
-      } else {
-        api.updateEntityNodeMeshAttachment(eId, "HeadMesh", null);
-      }
-    } catch (_) {}
+function readTop(podium) {
+  try {
+    return unpackTop(api.getLobbyDbValue(podium.cfg.dbKey));
+  } catch (error) {
+    report(podium.cfg.id + " read", error);
+    return [];
   }
 }
 
-/** Crée, adopte, met à jour ou retire les 3 statues du podium selon `board`. */
-export function ensurePodium() {
-  if (!loaded) loadPodiumState();
-  if (!hasApi("attemptCreateMeshEntity")) return;
+function writeTop(podium, top) {
+  const packed = packTop(top);
+  try {
+    const prev = api.getLobbyDbValue(podium.cfg.dbKey);
+    const prevStr = typeof prev === "string" ? prev : "";
+    if (prevStr === packed) return false;
+    if (packed) api.setLobbyDbValue(podium.cfg.dbKey, packed);
+    else if (hasApi("deleteLobbyDbValue")) api.deleteLobbyDbValue(podium.cfg.dbKey);
+    else api.setLobbyDbValue(podium.cfg.dbKey, "");
+    return true;
+  } catch (error) {
+    report(podium.cfg.id + " write", error);
+    return false;
+  }
+}
 
-  const onlinePlayers = getOnlinePlayers();
-  let mobs = [];
-  if (hasApi("getMobIds")) {
-    try {
-      const m = api.getMobIds();
-      if (Array.isArray(m)) mobs = m;
-    } catch (_) {}
+function ensureOne(podium) {
+  let top, players, mobs;
+  try {
+    top = unpackTop(api.getLobbyDbValue(podium.cfg.dbKey));
+    players = api.getPlayerIds();
+    mobs = hasApi("getMobIds") ? api.getMobIds() : [];
+    if (!Array.isArray(players) || !Array.isArray(mobs)) throw new Error("invalid entity list");
+  } catch (error) {
+    report(podium.cfg.id + " leaderboard", error);
+    return;
   }
 
-  let skinsUpdated = false;
-  for (let i = 0; i < SLOTS.length; i++) {
-    const slot = SLOTS[i];
-    const pos = slot.position;
-    if (!isChunkLoadedAt(pos)) continue;
+  const yaw = readYaw(podium);
+  const { slots, id: pid } = podium.cfg;
 
-    // Vérifie que notre entité suivie existe toujours
-    if (entityIds[i] !== null && hasApi("checkValid")) {
-      try {
-        if (!api.checkValid(entityIds[i])) {
-          entityIds[i] = null;
-          signatures[i] = null;
+  for (let i = 0; i < slots.length; i++) {
+    try {
+      const slot = slots[i];
+      const [x, y, z] = slot.position;
+      if (!api.isBlockInLoadedChunk(x, y, z)) continue;
+
+      // Search only in the intended location, and only for our reserved name.
+      // Do not create if the scan fails: that could duplicate an old statue.
+      const nearby = api.getEntitiesInRect([x - 0.25, y - 0.25, z - 0.25], [x + 0.25, y + 0.25, z + 0.25]);
+      if (!Array.isArray(nearby)) throw new Error("invalid entity list");
+      if (podium.ids[i] == null) {
+        const expected = marker(podium, i);
+        for (const candidate of nearby) {
+          if (players.includes(candidate) || mobs.includes(candidate) || api.getEntityName(candidate) !== expected) continue;
+          podium.ids[i] = candidate;
+          break;
         }
-      } catch (_) {}
-    }
-
-    // Adopte une statue existante portant notre marqueur après un reload World Code
-    if (entityIds[i] === null) {
-      const adopted = adoptExistingStatue(i, pos, onlinePlayers, mobs);
-      if (adopted === undefined) continue; // scan échoué -> réessaie au prochain cycle
-      if (adopted !== null) {
-        entityIds[i] = adopted;
-        signatures[i] = null;
       }
-    }
 
-    const entry = board[i];
-    if (!entry) {
-      removeSlotEntity(i);
-      continue;
-    }
-
-    const prevSkinJson = JSON.stringify(savedSkins.get(entry.id) || {});
-    const textures = texturesForEntry(entry, onlinePlayers);
-    if (JSON.stringify(savedSkins.get(entry.id) || {}) !== prevSkinJson) {
-      skinsUpdated = true;
-    }
-
-    const aura = getAuraByName(entry.auraName);
-    const sig = JSON.stringify([entry.id, entry.name, entry.auraName, entry.chance, textures, yawRad]);
-
-    if (entityIds[i] === null) {
-      try {
-        const created = api.attemptCreateMeshEntity(
-          "Person",
-          { size: 1, pose: "standing", textures, hideDist: 95 },
-          markerFor(i),
-        );
-        if (created === null || created === undefined) continue;
-        entityIds[i] = created;
-        signatures[i] = null;
-      } catch (error) {
-        reportError("podiumCreate:" + (i + 1), error);
+      const entry = top[i];
+      if (!entry) {
+        remove(podium, i);
         continue;
       }
-    }
 
-    const eId = entityIds[i];
-    if (hasApi("setPosition")) {
+      const textures = texturesFor(entry, players);
+      const opts = { size: 1, pose: "standing", textures };
+      const signature = JSON.stringify([entry.id, entry.name, entry.score, entry.label || "", textures]);
+
+      if (podium.ids[i] == null) {
+        podium.ids[i] = api.attemptCreateMeshEntity("Person", opts, marker(podium, i));
+        if (podium.ids[i] == null) {
+          report(pid + " create " + (i + 1), "mesh limit reached or creation refused");
+          continue;
+        }
+      }
+
+      const id = podium.ids[i];
+      // Always set position so creation failures are retried without leaking.
+      api.setPosition(id, x, y, z);
+
+      if (podium.signatures[i] !== signature) {
+        api.updateMeshEntity(id, "Person", opts);
+        const tag = sanitizeNameTag({
+          content: [bold("\u2726 " + slot.rank + " \u2726  " + entry.name, slot.color)],
+          subtitle: podium.subtitleFn(entry),
+          backgroundColor: PODIUM_COLORS.bg,
+          subtitleBackgroundColor: PODIUM_COLORS.subBg,
+          healthbar: { display: "never" },
+        });
+        if (tag) api.setTargetedPlayerSettingForEveryone(id, "nameTagInfo", tag, true);
+        podium.signatures[i] = signature;
+      }
+
+      // Lock head to body first, as required for player-shaped entities.
       try {
-        api.setPosition(eId, pos[0], pos[1], pos[2]);
+        api.setTargetedPlayerSettingForEveryone(id, "lockHeadToBody", true, true);
+        api.setEntityRotation(id, 0, yaw, 0);
       } catch (error) {
-        reportError("podiumPos:" + (i + 1), error);
+        report(pid + " orientation " + (i + 1), error);
+      }
+    } catch (error) {
+      report(pid + " slot " + (i + 1), error);
+    }
+  }
+}
+
+export function ensure() {
+  for (const podium of ALL_PODIUMS) ensureOne(podium);
+}
+
+/** Enregistre la meilleure aura d'un joueur sur le podium de ce serveur. */
+export function recordPlayerAura(playerId, aura) {
+  if (!playerId || !aura || !aura.name) return false;
+  const next = upsertBest(readTop(auraPodium), {
+    id: playerKey(playerId),
+    name: playerName(playerId),
+    score: aura.chance,
+    label: aura.name,
+  });
+  const changed = writeTop(auraPodium, next);
+  if (changed) ensureOne(auraPodium);
+  return changed;
+}
+
+/** Enregistre le solde actuel de Coins d'un joueur sur le podium des plus riches. */
+export function recordPlayerMoney(playerId, coins) {
+  if (!playerId) return false;
+  const next = setScore(readTop(richPodium), {
+    id: playerKey(playerId),
+    name: playerName(playerId),
+    score: coins,
+  });
+  const changed = writeTop(richPodium, next);
+  if (changed) ensureOne(richPodium);
+  return changed;
+}
+
+/** Synchronise un joueur à sa connexion (données + rafraîchissement des skins s'il est top 3). */
+export function syncPlayerOnJoin(playerId, bestAura, coins) {
+  const auraChanged = bestAura ? recordPlayerAura(playerId, bestAura) : false;
+  const richChanged = recordPlayerMoney(playerId, coins);
+  const key = playerKey(playerId);
+  if (!auraChanged && readTop(auraPodium).slice(0, 3).some((e) => e.id === key)) ensureOne(auraPodium);
+  if (!richChanged && readTop(richPodium).slice(0, 3).some((e) => e.id === key)) ensureOne(richPodium);
+}
+
+export function getTopThree(kind = "aura") {
+  const podium = kind === "rich" ? richPodium : auraPodium;
+  return readTop(podium).slice(0, 3);
+}
+
+export function turnPodium(kind = "all", deltaRad = Math.PI / 2) {
+  const full = Math.PI * 2;
+  let lastYaw = 0;
+  for (const podium of byName(kind)) {
+    const next = Math.round((((readYaw(podium) + deltaRad) % full) + full) % full * 1000) / 1000;
+    try { api.setLobbyDbValue(podium.cfg.yawKey, next); } catch (_) {}
+    ensureOne(podium);
+    lastYaw = next;
+  }
+  return lastYaw;
+}
+
+export function resetPodium(kind = "all") {
+  for (const podium of byName(kind)) {
+    writeTop(podium, []);
+    for (let i = 0; i < podium.ids.length; i++) remove(podium, i);
+  }
+}
+
+export function refreshPodium(kind = "all") {
+  for (const podium of byName(kind)) {
+    for (let i = 0; i < podium.ids.length; i++) remove(podium, i);
+    ensureOne(podium);
+  }
+}
+
+export function tick() {
+  if (ticks === 0) ensure();
+  if (++ticks >= PODIUM_CONFIG.tickInterval) {
+    ticks = 0;
+    ensure();
+  }
+}
+
+export function deleted(id) {
+  for (const podium of ALL_PODIUMS) {
+    for (let i = 0; i < podium.ids.length; i++) {
+      if (podium.ids[i] === id) {
+        podium.ids[i] = null;
+        podium.signatures[i] = null;
       }
     }
-
-    if (signatures[i] !== sig) {
-      applyStatueVisuals(eId, slot, entry, aura, textures);
-      signatures[i] = sig;
-    }
-
-    if (hasApi("setEntityRotation")) {
-      try {
-        if (hasApi("setTargetedPlayerSettingForEveryone")) {
-          api.setTargetedPlayerSettingForEveryone(eId, "lockHeadToBody", true, true);
-        }
-        api.setEntityRotation(eId, 0, yawRad, 0);
-      } catch (_) {}
-    }
-  }
-
-  if (skinsUpdated) {
-    savePodiumState();
   }
 }
 
-/** Pivote les 3 statues de 90° (ou angle donné en radians) et sauvegarde. */
-export function turnPodium(deltaRad = Math.PI / 2) {
-  if (!loaded) loadPodiumState();
-  const full = Math.PI * 2;
-  yawRad = Math.round((((yawRad + deltaRad) % full) + full) % full * 1000) / 1000;
-  writeLobbyDb(KEY_YAW, yawRad);
-  for (let i = 0; i < signatures.length; i++) signatures[i] = null;
-  ensurePodium();
-  return yawRad;
-}
-
-/** Vide le podium de ce serveur et retire les statues. */
-export function resetPodium() {
-  board = [];
-  savedSkins.clear();
-  loaded = true;
-  savePodiumState();
-  despawnAllPodiums();
-}
-
-/** Force la recréation propre des statues du podium. */
-export function refreshPodium() {
-  despawnAllPodiums();
-  ensurePodium();
-}
-
-/** Supprime toutes les statues suivies (ex. `onClose`). */
-export function despawnAllPodiums() {
-  for (let i = 0; i < SLOTS.length; i++) {
-    removeSlotEntity(i);
+export function close() {
+  for (const podium of ALL_PODIUMS) {
+    for (let i = 0; i < podium.ids.length; i++) remove(podium, i);
   }
-}
-
-export function handleDeletedEntity(entityId) {
-  const idx = getSlotByEntity(entityId);
-  if (idx >= 0) {
-    entityIds[idx] = null;
-    signatures[idx] = null;
-  }
-}
-
-/** Affiche un dialogue simple quand un joueur clique sur une statue du podium. */
-export function handlePodiumInteraction(playerId, targetEId) {
-  const idx = getSlotByEntity(targetEId);
-  if (idx < 0) return false;
-
-  const entry = board[idx];
-  const slot = SLOTS[idx];
-  if (!entry || !slot) return true;
-
-  const now = getNow();
-  if (now - (lastInteractAt.get(playerId) || 0) >= 400) {
-    lastInteractAt.set(playerId, now);
-    const aura = getAuraByName(entry.auraName);
-    const tier = aura ? getTierById(aura.tier) : null;
-    const tierPart = tier ? tier.label + ", " : "";
-    playSound(playerId, "phoneTap", 0.45, idx === 0 ? 1.25 : idx === 1 ? 1.1 : 0.95);
-    showDialogue(
-      playerId,
-      [
-        icon(aura ? aura.block : "Gold Coin"),
-        t(" ", PALETTE.text),
-        bold(slot.rank + " " + slot.label + " - " + entry.name, slot.color),
-      ],
-      `Best aura: ${entry.auraName} (${tierPart}1 in ${formatNumber(entry.chance)})!`,
-      "regular",
-      3800,
-    );
-  }
-  return true;
-}
-
-export function tickPodium() {
-  tickCounter++;
-  if (tickCounter === 1 || tickCounter % PODIUM_CONFIG.ensureIntervalTicks === 0) {
-    ensurePodium();
-  }
-  if (tickCounter % PODIUM_CONFIG.ringIntervalTicks === 0) {
-    const phase = tickCounter * 0.16;
-    for (let i = 0; i < SLOTS.length; i++) {
-      if (entityIds[i] === null || !board[i]) continue;
-      const aura = getAuraByName(board[i].auraName);
-      playPodiumAmbientFx(SLOTS[i].position, SLOTS[i].ringColor, aura, phase + i * 1.1);
-    }
-  }
-}
-
-export function forgetPlayerPodium(playerId) {
-  lastInteractAt.delete(playerId);
-}
-
-export function resetPodiumStateForTest() {
-  for (let i = 0; i < SLOTS.length; i++) {
-    entityIds[i] = null;
-    signatures[i] = null;
-  }
-  lastInteractAt.clear();
-  savedSkins.clear();
-  board = [];
-  yawRad = PODIUM_CONFIG.defaultYaw;
-  loaded = false;
-  tickCounter = 0;
 }

@@ -182,45 +182,47 @@ export const NPC_CONFIG = {
   dbPrefix: "aura_npc_",
 };
 
-/** Podium 3D par serveur : Top 3 des auras les plus rares obtenues.
- *  Ordonné du plus haut au plus bas (Gold > Silver > Bronze). */
+/** Podiums 3D par serveur (calqués sur `christmas-party/src-v2/game/podium.js`,
+ *  simplifiés en `LobbyDb` seul — aucune synchro inter-serveurs).
+ *  Chaque podium est ordonné du plus haut au plus bas (Gold > Silver > Bronze). */
+export const PODIUM_COLORS = {
+  gold: "#FFD76A",
+  silver: "#DDE8F2",
+  bronze: "#FFC493",
+  bg: "rgba(12, 31, 48, 0.85)",
+  subBg: "rgba(12, 31, 48, 0.75)",
+};
+
 export const PODIUM_CONFIG = {
-  dbPrefix: "aura_podium_",
-  /** Orientation par défaut (rad, `Math.PI` fait face vers `-Z`). Modifiable via `/aura podium turn`. */
-  defaultYaw: Math.PI,
-  /** Fréquence de vérification d'existence/chunk des statues (ticks). */
-  ensureIntervalTicks: 20,
-  /** Fréquence de l'effet ambiant discret autour des statues occupées (ticks). */
-  ringIntervalTicks: 10,
-  slots: [
-    {
-      position: [1123, 1016, 1087],
-      rank: "1st",
-      label: "GOLD",
-      color: "#FDE047",
-      borderColor: "#FACC15",
-      ringColor: [250, 204, 21],
-      headBlockSize: 0.46,
-    },
-    {
-      position: [1121, 1015, 1087],
-      rank: "2nd",
-      label: "SILVER",
-      color: "#E2E8F0",
-      borderColor: "#CBD5E1",
-      ringColor: [203, 213, 225],
-      headBlockSize: 0.4,
-    },
-    {
-      position: [1125, 1014, 1087],
-      rank: "3rd",
-      label: "BRONZE",
-      color: "#FDBA74",
-      borderColor: "#D97706",
-      ringColor: [217, 119, 6],
-      headBlockSize: 0.36,
-    },
-  ],
+  /** Fréquence de vérification/réessai sur tick (identique à `christmas-party`). */
+  tickInterval: 100,
+  aura: {
+    id: "aura",
+    title: "Rarest Aura",
+    dbKey: "aura_podium_top_v1",
+    yawKey: "aura_podium_yaw",
+    markerPrefix: "AuraRNGPodium:",
+    defaultYaw: Math.PI,
+    slots: [
+      { position: [1123, 1016, 1087], rank: "1st", label: "GOLD", color: PODIUM_COLORS.gold },
+      { position: [1121, 1015, 1087], rank: "2nd", label: "SILVER", color: PODIUM_COLORS.silver },
+      { position: [1125, 1014, 1087], rank: "3rd", label: "BRONZE", color: PODIUM_COLORS.bronze },
+    ],
+  },
+  rich: {
+    id: "rich",
+    title: "Richest Players",
+    dbKey: "aura_podium_rich_v1",
+    yawKey: "aura_podium_rich_yaw",
+    markerPrefix: "AuraRNGRichPodium:",
+    /** Aligné sur Z (`x = 1150`) : orienté vers `-X` (vers le centre du lobby). */
+    defaultYaw: Math.PI * 1.5,
+    slots: [
+      { position: [1150, 1016, 1087], rank: "1st", label: "GOLD", color: PODIUM_COLORS.gold },
+      { position: [1150, 1015, 1085], rank: "2nd", label: "SILVER", color: PODIUM_COLORS.silver },
+      { position: [1150, 1014, 1089], rank: "3rd", label: "BRONZE", color: PODIUM_COLORS.bronze },
+    ],
+  },
 };
 
 /** Pistes musicales officielles proposées dans le menu Options (durées issues de
