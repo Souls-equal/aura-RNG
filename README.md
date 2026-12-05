@@ -1,0 +1,64 @@
+# Aura RNG v2 (Bloxd.io)
+
+Refonte complète d'**Aura RNG** pour l'API **Bloxd.io 2026** (World Code 512k, Currency API, Mesh Entities `Person` & `ParticleEmitter`, Shop API, `ProgressBar`, `headerChips`, `middleTextTop`, `customButtons`, `dialogue`, `interactable` NPCs).
+
+## Nouveautés principales
+
+- **150 auras réparties sur 11 paliers de rareté** (de `1 in 2` `Earth` jusqu'à `1 in 100,000,000` `Omniverse`). Les **58 auras d'origine** sont toutes conservées pour la compatibilité avec les anciens inventaires et sauvegardes (avec `"Deepslate"` remplacé par `"Darkstone"`, bloc Bloxd valide).
+- **22 formes d'auras 3D animées** : `groundRing`, `risingOrbit`, `doubleHelix`, `tripleHelix`, `vortex`, `haloCrown`, `angelWings`, `demonWings`, `phoenixWings` (orientées selon la direction du joueur), `runeCircle`, `orbitalSpheres`, `lightningStorm`, `rainCanopy`, `flamePillar`, `blackHole`, `crystalCage`, `shockwavePulse`, `starburst`, `petalSwirl`, `cosmicGalaxy`, `divineCross`, `infinityLemniscate`.
+- **Effets 3D natifs** : bloc rotatif flottant au-dessus de la tête (`updateEntityNodeMeshAttachment`) pour **Epic+**, anneau `ParticleEmitter` persistant suivi côté client (`addFollowingEntityToPlayer`) pour **Legendary+**, feux d'artifice et secousse caméra sur les gros drops.
+- **Zéro emoji, 100 % icônes & style propre** : `CustomTextStyling` amélioré avec couleurs CSS claires et lisibles, icônes natives Bloxd (blocs, items, icônes in-game) et Font Awesome vérifiées, `ProgressBar` dans le HUD (`RightInfoText`), bandeau `middleTextTop`, puces `headerChips`, nametags avec bordure selon rareté et leaderboard lobby.
+- **Shop complet (3 catégories)** :
+  - **Sell** : vente d'auras selon la formule proportionnelle `4 x (rarity ^ 0.85)`, tuiles de vente directe (1 clic + quantité), sélecteur complet, **Sell All Duplicates**, **Sell Common & Uncommon**. Retrait **exact par slot** (`api.setItemSlot`) sans risque de supprimer une autre aura.
+  - **Aura Market** : shop périodique vendant **6 auras totalement aléatoires** à la fois, renouvelé toutes les **5 minutes** (persisté en `LobbyDb`), achetable en `Coins` via la Currency API (avec remboursement automatique si l'inventaire est plein).
+  - **Options** : taille d'aura (`auraScale`), Auto-Roll, ornements 3D, déséquiper, musique d'ambiance et index de collection (`X / 150`).
+- **2 PNJ interactifs (`Person` mesh entities)** :
+  - **Aura Broker** (`piggy_banker`) — ouvre la catégorie **Sell** (clic gauche, clic droit, touche `E` ou tap mobile).
+  - **Aura Merchant** (`portal_mage`) — ouvre **Aura Market**, avec compte à rebours affiché en sous-titre.
+- **12 événements mondiaux** (les 6 originaux rééquilibrés + 6 nouveaux) et **Luck multiplicative** (`x1.0` à `x3.0` via pity, multipliée par l'événement actif).
+- **100 % autonome** : plus besoin de librairie externe `S`. Code source modulaire dans `src/`, bundlé dans `world-code/worldCode.js`.
+
+## Installation dans Bloxd.io
+
+1. Copie l'intégralité du fichier [`world-code/worldCode.js`](world-code/worldCode.js).
+2. Dans ton monde Bloxd.io, appuie sur **F8** (World Code), colle le script et enregistre.
+3. Place les PNJ où tu le souhaites en te tenant à l'emplacement voulu puis en tapant :
+   - `/aura npc sell` pour **Aura Broker** (vente)
+   - `/aura npc market` pour **Aura Merchant** (shop périodique de 6 auras)
+
+Les positions sont sauvegardées automatiquement dans `LobbyDb`.
+
+## Contrôles & Commandes
+
+| Action | Touche / Commande |
+| --- | --- |
+| Lancer un roll | Clic ou `R` |
+| Activer / désactiver l'Auto-Roll | `G` ou `/aura autoroll` |
+| Équiper l'aura tenue en main | `Sneak + Clic`, `F` ou `/aura equip` |
+| Ouvrir Aura Market | `B` ou `/aura market` |
+| Ouvrir Sell Shop | Cliquer **Aura Broker** ou `/aura sell` |
+| Ouvrir Options & Index | `/aura options` |
+| Voir la valeur d'une aura | `/aura value <nom>` |
+| Changer la taille d'aura | `/aura scale <0.6-2.5>` |
+| Déséquiper | `/aura unequip` |
+| Statistiques | `/aura stats` |
+
+### Commandes propriétaire (`ownerDbId`)
+
+- `/aura npc sell` / `/aura npc market` / `/aura npc reset` / `/aura npc respawn`
+- `/aura restock` — force une nouvelle rotation de 6 auras aléatoires
+- `/aura event <nom|random|end>` — lance ou arrête un événement mondial
+- `/aura give <nom> [quantité]` — donne une aura
+- `/aura money <montant>` — ajoute des Coins
+
+## Développement local
+
+```bash
+npm install
+npm run build   # génère world-code/worldCode.js depuis src/
+npm run check   # vérifie syntaxe + synchronisation du bundle
+npm test        # lance les tests unitaires, d'assets (zéro emoji) et E2E
+npm run watch   # reconstruit automatiquement à chaque sauvegarde
+```
+
+Voir [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) pour le détail technique des modules et formules.

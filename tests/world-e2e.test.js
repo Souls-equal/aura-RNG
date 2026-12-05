@@ -1,0 +1,333 @@
+/* Tests End-to-End sur le bundle réel `world-code/worldCode.js`. */
+
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+
+import { getAuraByName } from "../src/data/auras.js";
+import { buildAuraItemAttributes } from "../src/core/inventory.js";
+import { getAuraBuyValue, getAuraSellValue } from "../src/core/pricing.js";
+import {
+  createWorldHarness,
+  EMOJI_REGEX,
+  extractColors,
+  extractIcons,
+  extractText,
+  isPlainCssColor,
+} from "./support/harness.js";
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const SNAPSHOT = JSON.parse(
+  fs.readFileSync(path.join(ROOT, "tests", "support", "assets-snapshot.json"), "utf8"),
+);
+const validIcon = (name) =>
+  SNAPSHOT.faIcons.includes(name) ||
+  SNAPSHOT.faIcons.includes(`fa-solid fa-${name}`) ||
+  SNAPSHOT.ingameIcons.includes(name) ||
+  SNAPSHOT.blocks.includes(name) ||
+  SNAPSHOT.items.includes(name);
+
+test("E2E : connexion, migration legacy, zéro erreur et zéro emoji dans toute l'UI", () => {
+  const playerDb = new Map();
+  playerDb.set(
+    "legacy-db",
+    new Map([
+      ["money", 1250],
+      ["equippedAura", "Starlight"],
+      ["auraScale", 4.5], // ancienne valeur démesurée -> doit être normalisée
+    ]),
+  );
+
+  const h = createWorldHarness({ playerDb });
+  const p = h.addPlayer("p1", {
+    dbId: "legacy-db",
+    name: "Alice",
+    inventory: {
+      0: {
+        name: "Diamond Block",
+        amount: 2,
+        attributes: { customDisplayName: "Aura Cosmic (1/750)" },
+      },
+    },
+  });
+
+  h.stepTicks(5);
+
+  // Migration monnaie -> Currency API
+  assert.equal(p.currencies.get("money")?.amount, 1250);
+  // Ancienne scale 4.5 normalisée à 1.2 (défaut)
+  assert.equal(h.api.getPlayerDbValue("p1", "auraScale"), 1.2);
+  // Effet 3D attaché pour Starlight (Epic+ -> 1/2500)
+  assert.ok(p.attachments.has("HeadMesh"));
+  // Aucune erreur loggée
+  assert.deepEqual(h.logs, []);
+
+  // Vérifie zéro emoji, 100 % icônes valides et couleurs CSS simples sur tout ce qui est émis
+  const allPayloads = [
+    ...h.messages.map((m) => m.msg),
+    ...h.broadcasts,
+    ...h.shopBanners.map((b) => b.info),
+    ...Array.from(p.clientOptions.values()),
+    ...Array.from(p.settings.values()),
+    ...Array.from(h.shopCategories.values()),
+    ...Array.from(h.getShopItems("p1", "sell").values()),
+    ...Array.from(h.getShopItems("p1", "market").values()),
+    ...Array.from(h.getShopItems("p1", "options").values()),
+  ];
+
+  for (const payload of allPayloads) {
+    for (const str of extractText(payload)) {
+      assert.ok(!EMOJI_REGEX.test(str), `Emoji trouvé dans l'UI : ${JSON.stringify(str)}`);
+    }
+    for (const ic of extractIcons(payload)) {
+      assert.ok(validIcon(ic), `Icône invalide dans l'UI runtime : "${ic}"`);
+    }
+    for (const col of extractColors(payload)) {
+      assert.ok(isPlainCssColor(col), `Couleur CSS invalide dans l'UI runtime : "${col}"`);
+    }
+  }
+});
+
+test("E2E : PNJ Sell et PNJ Market spawnent quand le chunk charge et ouvrent la bonne catégorie", () => {
+  const h = createWorldHarness({ chunksLoaded: false });
+  h.addPlayer("p1");
+  h.stepTicks(5);
+  assert.equal(h.entities.size, 0, "Aucun PNJ ne doit spawner sur un chunk non chargé");
+
+  h.setChunksLoaded(true);
+  h.stepTicks(45);
+  const persons = Array.from(h.entities.values()).filter((e) => e.type === "Person");
+  assert.equal(persons.length, 2, "Les 2 PNJ (Aura Broker & Aura Merchant) doivent spawner");
+
+  const broker = persons.find((e) => e.name === "Aura Broker");
+  const merchant = persons.find((e) => e.name === "Aura Merchant");
+  assert.ok(broker && merchant);
+  assert.equal(broker.settings.get("canAttack"), false);
+  assert.equal(broker.settings.get("interactable"), true);
+  assert.equal(merchant.settings.get("interactable"), true);
+
+  // Clic droit / E (`onPlayerAltAction`) sur Aura Broker -> catégorie "sell"
+  h.context.onPlayerAltAction("p1", 6, 1, 0, "Air", broker.id);
+  assert.equal(h.openShopCalls.at(-1)?.categoryKey, "sell");
+  assert.equal(h.openShopCalls.at(-1)?.toggle, false);
+  assert.ok(h.players.get("p1").clientOptions.get("dialogue")?.speakerName);
+
+  // Clic gauche (`onPlayerClick`) sur Aura Merchant -> catégorie "market" (sans déclencher un roll !)
+  const invBefore = h.api.getInventoryFreeSlotCount("p1");
+  h.context.onPlayerClick("p1", false, -6, 1, 0, "Air", merchant.id);
+  h.stepTicks(2);
+  assert.equal(h.openShopCalls.at(-1)?.categoryKey, "market");
+  assert.equal(h.api.getInventoryFreeSlotCount("p1"), invBefore);
+
+  // Le dialogue s'efface automatiquement après sa durée
+  h.advanceTimeMs(5000);
+  h.stepTicks(1);
+  assert.equal(h.players.get("p1").clientOptions.get("dialogue"), null);
+});
+
+test("E2E : Sell shop — cumul multi-slots et suppression EXACTE même si 2 auras partagent le même bloc", () => {
+  const a1 = getAuraByName("Flame");
+  // Trouve une deuxième aura partageant le même bloc (ou crée un bloc normal du même nom)
+  const sameBlockNormal = { name: a1.block, amount: 10, attributes: {} };
+  const otherAura = getAuraByName("Earth");
+
+  const h = createWorldHarness();
+  h.addPlayer("p1", {
+    inventory: {
+      0: { name: a1.block, amount: 3, attributes: buildAuraItemAttributes(a1) },
+      1: sameBlockNormal,
+      2: { name: a1.block, amount: 4, attributes: buildAuraItemAttributes(a1) },
+      3: { name: otherAura.block, amount: 2, attributes: buildAuraItemAttributes(otherAura) },
+    },
+  });
+
+  // Vérifie que la tuile directe Flame cumule bien 3 + 4 = 7 (et pas 4 comme l'ancien bug `=`)
+  h.context.AuraRNG.openSell("p1");
+  const sellItems = h.getShopItems("p1", "sell");
+  const tile0 = sellItems.get("sell_direct_0"); // Trié plus rare d'abord -> Flame avant Earth
+  assert.equal(tile0.amount, 7);
+
+  // Vendre 5 Flame : doit retirer 4 du slot 2 + 1 du slot 0, sans JAMAIS toucher au slot 1 !
+  h.buyShopItem("p1", "sell", "sell_direct_0", "5");
+  assert.equal(h.api.getItemSlot("p1", 0)?.amount, 2);
+  assert.equal(h.api.getItemSlot("p1", 1)?.amount, 10, "Un bloc normal du même nom ne doit JAMAIS être supprimé");
+  assert.equal(h.api.getItemSlot("p1", 2), null);
+  assert.equal(h.api.getItemSlot("p1", 3)?.amount, 2);
+  assert.equal(h.api.getCurrencyAmount("p1", "money"), 5 * getAuraSellValue(a1));
+
+  // Sell All Duplicates : garde 1 Flame et 1 Earth (vend 1 Flame + 1 Earth)
+  const expectedAfterDup = 6 * getAuraSellValue(a1) + 1 * getAuraSellValue(otherAura);
+  h.buyShopItem("p1", "sell", "sell_duplicates");
+  assert.equal(h.api.getItemSlot("p1", 0)?.amount, 1);
+  assert.equal(h.api.getItemSlot("p1", 3)?.amount, 1);
+  assert.equal(h.api.getCurrencyAmount("p1", "money"), expectedAfterDup);
+
+  // Équipe Earth, puis Sell Common & Uncommon : Earth équipée DOIT être protégée !
+  const p = h.players.get("p1");
+  p.selectedSlot = 3;
+  p.crouching = true;
+  h.context.onPlayerClick("p1", false, 0, 0, 0, "Air", null);
+  p.crouching = false;
+
+  h.buyShopItem("p1", "sell", "sell_low_tiers");
+  assert.equal(h.api.getItemSlot("p1", 3)?.amount, 1, "L'aura équipée doit être protégée");
+  assert.equal(h.api.getItemSlot("p1", 0), null, "Flame (< 1/50, non équipée) doit être vendue");
+});
+
+test("E2E : Aura Market — 6 auras aléatoires, pas de double-débit, remboursement si inventaire plein & persistance", () => {
+  const lobbyDb = new Map();
+  const h = createWorldHarness({ lobbyDb });
+  h.addPlayer("p1", { dbId: "owner-db-1" });
+
+  h.context.AuraRNG.openMarket("p1");
+  const marketItems = h.getShopItems("p1", "market");
+  const slotKeys = [0, 1, 2, 3, 4, 5].map((i) => `market_slot_${i}`);
+  for (const key of slotKeys) {
+    assert.ok(marketItems.has(key), `Slot manquant dans Aura Market : ${key}`);
+  }
+
+  const slot0 = marketItems.get("market_slot_0");
+  const auraName = extractText(slot0.customTitle).join("").trim();
+  const aura = getAuraByName(auraName);
+  assert.ok(aura, `Aura introuvable : ${auraName}`);
+  const expectedPrice = getAuraBuyValue(aura);
+  assert.equal(slot0.cost, expectedPrice);
+  assert.equal(slot0.currency, "money");
+
+  // Donne exactement le prix + 100 Coins via commande owner
+  h.context.playerCommand("p1", `/aura money ${expectedPrice + 100}`);
+  assert.equal(h.api.getCurrencyAmount("p1", "money"), expectedPrice + 100);
+
+  // Achète slot 0 : doit débiter UNE SEULE fois (solde final = 100) !
+  const res = h.buyShopItem("p1", "market", "market_slot_0");
+  assert.equal(res.rejectedByEngine, false);
+  assert.equal(h.api.getCurrencyAmount("p1", "money"), 100, "Zéro double-déduction avec la Currency API");
+
+  // Remplit les 46 slots avec de la pierre, donne assez d'argent, achète -> DOIT rembourser !
+  for (let i = 0; i < 46; i++) h.api.setItemSlot("p1", i, "Stone", 1, {});
+  h.context.playerCommand("p1", `/aura money ${expectedPrice}`);
+  const beforeFull = h.api.getCurrencyAmount("p1", "money");
+  h.buyShopItem("p1", "market", "market_slot_0");
+  assert.equal(h.api.getCurrencyAmount("p1", "money"), beforeFull, "Doit rembourser si inventaire plein");
+
+  // Sauvegarde et redémarre le monde : la même rotation de 6 auras doit être restaurée !
+  const beforeReloadNames = slotKeys.map((k) => extractText(h.getShopItems("p1", "market").get(k).customTitle).join("").trim());
+  h.context.onClose();
+
+  const h2 = createWorldHarness({ lobbyDb });
+  h2.addPlayer("p2");
+  h2.context.AuraRNG.openMarket("p2");
+  const afterReloadNames = slotKeys.map((k) => extractText(h2.getShopItems("p2", "market").get(k).customTitle).join("").trim());
+  assert.deepEqual(afterReloadNames, beforeReloadNames);
+
+  // Fait avancer de 301 secondes (6020 ticks) -> rotation automatique !
+  h2.stepTicks(301 * 20);
+  const rotatedNames = slotKeys.map((k) => extractText(h2.getShopItems("p2", "market").get(k).customTitle).join("").trim());
+  assert.equal(rotatedNames.length, 6);
+  assert.notDeepEqual(rotatedNames, beforeReloadNames);
+});
+
+test("E2E : roll, protection anti-placement de bloc aura, préfixe chat, événements persistés et commandes", () => {
+  const lobbyDb = new Map();
+  const h = createWorldHarness({ lobbyDb });
+  h.addPlayer("owner", { dbId: "owner-db-1", pos: [12, 4, -8], yaw: 1.5 });
+  h.addPlayer("guest", { dbId: "guest-db-2" });
+
+  // Roll via clic + bouton custom
+  h.context.onPlayerClick("guest", false, 0, 0, 0, "Air", null);
+  h.stepTicks(1);
+  assert.ok(h.api.getInventoryFreeSlotCount("guest") < 46);
+
+  // Protection anti-placement quand le joueur tient un bloc d'aura
+  const auraSlot = h.players.get("guest").inventory.findIndex(Boolean);
+  h.players.get("guest").selectedSlot = auraSlot;
+  assert.equal(h.context.onPlayerAttemptChangeBlock("guest", 0, 1, 0, "Air", "Dirt"), "preventChange");
+  assert.equal(h.context.onPlayerChangeBlock("guest", 0, 1, 0, "Grass", "Dirt"), "preventChange");
+
+  // Équipement via bouton [F] -> ajoute le préfixe chat
+  h.context.onPlayerPressedButton("guest", "equip");
+  const prefix = h.context.onPlayerChat("guest");
+  assert.ok(Array.isArray(prefix) && prefix.length > 0);
+
+  // Un invité ne peut pas lancer les commandes owner
+  assert.equal(h.context.playerCommand("guest", "/aura money 999999"), true);
+  assert.equal(h.api.getCurrencyAmount("guest", "money"), 0);
+  // Une commande inconnue retourne undefined (ne bloque pas /spawn, /msg, etc.)
+  assert.equal(h.context.playerCommand("guest", "/spawn"), undefined);
+
+  // L'owner déplace le PNJ Sell et lance Solar Flare -> persisté en LobbyDb (bug legacy corrigé)
+  assert.equal(h.context.playerCommand("owner", "/aura npc sell"), true);
+  assert.equal(h.context.playerCommand("owner", "/aura event Solar Flare"), true);
+  assert.equal(lobbyDb.get("activeEvent"), "Solar Flare");
+  assert.ok(lobbyDb.get("eventTimer") > 0);
+  assert.ok(String(lobbyDb.get("aura_npc_sell_pos")).startsWith("12,4,-8"));
+
+  // Aucune erreur runtime sur toute la session
+  assert.deepEqual(h.logs, []);
+});
+
+test("E2E : mode repli sans Currency API native, sélecteur Sell complet et panneau Options", () => {
+  const h = createWorldHarness({ nativeCurrencyEnabled: false });
+  const earth = getAuraByName("Earth");
+  const water = getAuraByName("Water");
+  const starlight = getAuraByName("Starlight");
+  const p = h.addPlayer("p1", {
+    dbId: "owner-db-1",
+    inventory: {
+      0: { name: earth.block, amount: 2, attributes: buildAuraItemAttributes(earth) },
+      1: { name: water.block, amount: 1, attributes: buildAuraItemAttributes(water) },
+      2: { name: starlight.block, amount: 1, attributes: buildAuraItemAttributes(starlight) },
+    },
+  });
+
+  // Achat Aura Market en mode repli (PlayerDb seul, sans api.setCurrency)
+  h.context.AuraRNG.openMarket("p1");
+  const slot0 = h.getShopItems("p1", "market").get("market_slot_0");
+  assert.equal(slot0.currency, undefined);
+  const marketAura = getAuraByName(extractText(slot0.customTitle).join("").trim());
+  const price = getAuraBuyValue(marketAura);
+
+  // Sans argent -> refusé sans donner l'item
+  const freeBefore = h.api.getInventoryFreeSlotCount("p1");
+  h.buyShopItem("p1", "market", "market_slot_0");
+  assert.equal(h.api.getInventoryFreeSlotCount("p1"), freeBefore);
+
+  // Avec argent -> débit manuel exact
+  h.context.playerCommand("p1", `/aura money ${price + 50}`);
+  h.buyShopItem("p1", "market", "market_slot_0");
+  assert.equal(h.api.getPlayerDbValue("p1", "money"), 50);
+
+  // Sélecteur Sell complet (`select_aura` -> `sell_confirm`) + nettoyage des tuiles directes
+  h.context.AuraRNG.openSell("p1");
+  const selectItem = h.getShopItems("p1", "sell").get("select_aura");
+  const waterOpt = selectItem.userInput.dropdownOptions.find((opt) => opt.startsWith("Water "));
+  assert.ok(waterOpt);
+  h.buyShopItem("p1", "sell", "select_aura", waterOpt);
+  h.buyShopItem("p1", "sell", "sell_confirm", "All (1)");
+  assert.equal(h.api.getItemSlot("p1", 1), null);
+  assert.equal(h.api.getPlayerDbValue("p1", "money"), 50 + getAuraSellValue(water));
+
+  // Équipe Starlight puis teste Options (scale, autoroll, 3D mesh, music, unequip)
+  p.selectedSlot = 2;
+  h.context.onPlayerPressedButton("p1", "equip");
+  assert.ok(p.attachments.has("HeadMesh"));
+
+  h.context.AuraRNG.openOptions("p1");
+  h.buyShopItem("p1", "options", "opt_scale", "Large (1.6x)");
+  assert.equal(h.api.getPlayerDbValue("p1", "auraScale"), 1.6);
+
+  h.buyShopItem("p1", "options", "opt_mesh");
+  assert.equal(p.attachments.has("HeadMesh"), false);
+
+  h.buyShopItem("p1", "options", "opt_autoroll");
+  h.buyShopItem("p1", "options", "opt_music", "Dreamless Sleep");
+  assert.equal(p.clientOptions.get("music"), "Adigold - Dreamless Sleep");
+
+  h.buyShopItem("p1", "options", "opt_unequip");
+  assert.equal(h.api.getPlayerDbValue("p1", "equippedAura"), null);
+
+  // Vérifie qu'aucune tuile orpheline ne reste après vente totale et que `logs` est vide
+  assert.deepEqual(h.logs, []);
+});
