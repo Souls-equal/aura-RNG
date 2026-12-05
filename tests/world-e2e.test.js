@@ -290,16 +290,14 @@ test("E2E : roll, protection anti-placement de bloc aura, préfixe chat, événe
   const chatText = extractText(h.broadcasts.at(-1)).join("");
   assert.match(chatText, /\[.+\]\s+.+: Hello aura!/);
 
-  // Boutons custom : UNIQUEMENT Auto-Roll sur KeyF (Roll = clic, Equip = Sneak+clic, Shop = natif)
+  // Boutons custom : UNIQUEMENT Auto-Roll sur KeyF (verrouillé tant que non acheté dans Upgrades)
   const customBtns = guest.clientOptions.get("customButtons");
   assert.deepEqual(customBtns, [
     { id: "autoroll", icon: "arrows-rotate", keycode: "KeyF", description: "Auto-Roll" },
   ]);
   assert.equal(h.api.getPlayerDbValue("guest", "aura_autoroll"), null);
   h.context.onPlayerPressedButton("guest", "autoroll");
-  assert.equal(h.api.getPlayerDbValue("guest", "aura_autoroll"), 1);
-  h.context.onPlayerPressedButton("guest", "autoroll");
-  assert.equal(h.api.getPlayerDbValue("guest", "aura_autoroll"), 0);
+  assert.equal(h.api.getPlayerDbValue("guest", "aura_autoroll"), null, "Auto-Roll doit être verrouillé avant achat");
 
   // Repli sûr si broadcastMessage lève une erreur : ne supprime pas le chat natif
   const origBroadcast = h.api.broadcastMessage;
@@ -432,11 +430,15 @@ test("E2E : garde-fous nameTagInfo (zéro icône) et pire cas taille CustomTextS
   p.crouching = true;
   h.context.onPlayerClick("owner", false, 0, 0, 0, "Air", null);
   p.crouching = false;
+  // Débloque Auto-Roll LVL 1 (60 -> 0 Coins) puis teste le pire cas avec AUTO actif !
+  h.context.playerCommand("owner", "/aura money 60");
+  h.buyShopItem("owner", "upgrades", "upg_autoroll");
   h.context.playerCommand("owner", "/aura autoroll");
   h.context.playerCommand("owner", "/aura event Astral Convergence");
   h.context.playerCommand("owner", "/aura help");
   h.stepTicks(45);
   h.context.AuraRNG.openSell("owner");
+  h.context.AuraRNG.openUpgrades("owner");
   h.context.AuraRNG.openMarket("owner");
   h.context.AuraRNG.openOptions("owner");
 
@@ -465,7 +467,7 @@ test("E2E : garde-fous nameTagInfo (zéro icône) et pire cas taille CustomTextS
   assert.ok(JSON.stringify(mobileRight).length <= BUDGET_SIDEBAR);
   delete h.api.isMobile;
 
-  for (const cat of ["sell", "market", "options"]) {
+  for (const cat of ["sell", "upgrades", "market", "options"]) {
     for (const [key, spec] of h.getShopItems("owner", cat).entries()) {
       const sz = JSON.stringify(spec).length;
       assert.ok(sz <= MAX_SHOP_ARG_BYTES, `Shop ${cat}/${key} trop grand : ${sz}`);
@@ -555,7 +557,10 @@ test("E2E : inventaire plein -> les auras tirées (roll + Auto-Roll [F]) et /aur
   assert.ok(getAuraByName(d0.attributes?.customAttributes?.auraName));
   assert.equal(h.api.getPlayerDbValue("p1", "aura_total_rolls"), 1);
 
-  // 2. Auto-Roll activé via la touche [F] (`autoroll`) -> rythme 1.5 s (plus lent que le clic manuel)
+  // 2. Débloque Auto-Roll LVL 1 dans Upgrades puis active via la touche [F] (`autoroll`) -> rythme 1.5 s
+  h.api.setCurrencyAmount("p1", "money", 60);
+  h.context.AuraRNG.openUpgrades("p1");
+  assert.equal(h.buyShopItem("p1", "upgrades", "upg_autoroll").rejectedByEngine, false);
   h.context.onPlayerPressedButton("p1", "autoroll");
   h.advanceTimeMs(500);
   h.stepTicks(1);

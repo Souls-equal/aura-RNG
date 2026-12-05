@@ -4,8 +4,10 @@ import { PALETTE, RNG_CONFIG } from "../config.js";
 import { AURAS } from "../data/auras.js";
 import { getTierById } from "../data/tiers.js";
 import { parseAuraFromItem } from "../core/inventory.js";
+import { getEffectiveSellValue } from "../core/pricing.js";
 import { computeRollCooldownMs, nextLuckStacks, rollAura } from "../core/rng.js";
-import { formatChance } from "../utils/format.js";
+import { getUpgradeCost, shouldAutoSellAura } from "../core/upgrades.js";
+import { formatChance, formatNumber } from "../utils/format.js";
 import { getNow, getOnlinePlayers, hasApi } from "../utils/safe.js";
 import { bold, icon, sendError, sendInfo, sendSuccess, sendWarn, t, tag } from "../utils/text.js";
 import { clearPlayerAuraMeshes, playRollCelebration, syncPlayerAuraMeshes } from "./auraShapes.js";
@@ -57,6 +59,7 @@ export function refreshPlayerUi(playerId) {
     rarestAura: rarestDisplay,
     money,
     luckStacks: getPlayerLuckStacks(playerId),
+    upgradeLuckMultiplier: store.getUpgradeLuckMultiplier(playerId),
     autoRoll: store.isAutoRollEnabled(playerId),
     activeEvent: events.getActiveEvent(),
     eventSecondsLeft: events.getEventSecondsLeft(),
@@ -75,69 +78,101 @@ export function refreshPlayerUi(playerId) {
 export function refreshPlayerVisuals(playerId) {
   const aura = store.getEquippedAura(playerId);
   const meshEnabled = store.isMeshFxEnabled(playerId);
-  syncPlayerAuraMeshes(playerId, aura, meshEnabled);
+  const sizeMult = store.getAuraSizeMultiplier(playerId);
+  syncPlayerAuraMeshes(playerId, aura, meshEnabled, sizeMult);
   hud.updatePlayerNameTag(playerId, aura);
 }
 
-/** Exécute un roll complet pour un joueur.
- *  Si l'inventaire est plein, l'aura tirée est automatiquement droppée au sol. */
-export function processRoll(playerId, rng = Math.random) {
-  if (!playerId) return null;
-
+function executeSingleRoll(playerId, rng, isBonus) {
   const currentLuck = getPlayerLuckStacks(playerId);
   const activeEvent = events.getActiveEvent();
   const eventLuck = events.getEventLuckMultiplier();
-  const rolled = rollAura(currentLuck, eventLuck, rng);
+  const upgLuck = store.getUpgradeLuckMultiplier(playerId);
+  const goldMult = store.getGoldMultiplier(playerId);
+  const pitySpeed = store.getPitySpeedMultiplier(playerId);
+  const rolled = rollAura(currentLuck, eventLuck, rng, AURAS, upgLuck);
 
-  const delivery = inv.giveOrDropAuraItem(playerId, rolled, 1);
-  if (delivery.total <= 0) {
-    const now = getNow();
-    if (now - (lastFullWarnAt.get(playerId) || 0) >= 4000) {
-      lastFullWarnAt.set(playerId, now);
-      sendWarn(playerId, [
-        t("Your bag is full! Sell auras at ", PALETTE.warn),
-        bold("Aura Broker", PALETTE.gold),
-        t(" or in the ", PALETTE.warn),
-        bold("Sell", PALETTE.gold),
-        t(" shop.", PALETTE.warn),
-      ]);
-      hud.playSound(playerId, "beep", 0.45, 0.7);
+  const autoSellCap = store.getAutoSellActiveLevel(playerId);
+  const autoSell = shouldAutoSellAura(rolled, autoSellCap);
+  let autoSoldCoins = 0;
+
+  if (autoSell) {
+    autoSoldCoins = getEffectiveSellValue(rolled, goldMult);
+    store.addPlayerMoney(playerId, autoSoldCoins, true);
+  } else {
+    const delivery = inv.giveOrDropAuraItem(playerId, rolled, 1);
+    if (delivery.total <= 0) {
+      const now = getNow();
+      if (now - (lastFullWarnAt.get(playerId) || 0) >= 4000) {
+        lastFullWarnAt.set(playerId, now);
+        sendWarn(playerId, [
+          t("Your bag is full! Sell auras at ", PALETTE.warn),
+          bold("Aura Broker", PALETTE.gold),
+          t(" or in the ", PALETTE.warn),
+          bold("Sell", PALETTE.gold),
+          t(" shop.", PALETTE.warn),
+        ]);
+        hud.playSound(playerId, "beep", 0.45, 0.7);
+      }
+      return null;
     }
-    return null;
+
+    if (delivery.dropped > 0) {
+      const now = getNow();
+      // Prévient toujours pour les drops >= 1/50, sinon anti-spam toutes les 4 s
+      if (rolled.chance >= 50 || now - (lastFullWarnAt.get(playerId) || 0) >= 4000) {
+        lastFullWarnAt.set(playerId, now);
+        sendWarn(playerId, [
+          t("Bag full! Dropped ", PALETTE.warn),
+          icon(rolled.block),
+          t(" ", PALETTE.text),
+          bold(rolled.name, rolled.nameColor),
+          t(" on the ground.", PALETTE.warn),
+        ]);
+      }
+    }
   }
 
-  if (delivery.dropped > 0) {
-    const now = getNow();
-    // Prévient toujours pour les drops >= 1/50, sinon anti-spam toutes les 4 s
-    if (rolled.chance >= 50 || now - (lastFullWarnAt.get(playerId) || 0) >= 4000) {
-      lastFullWarnAt.set(playerId, now);
-      sendWarn(playerId, [
-        t("Bag full! Dropped ", PALETTE.warn),
-        icon(rolled.block),
-        t(" ", PALETTE.text),
-        bold(rolled.name, rolled.nameColor),
-        t(" on the ground.", PALETTE.warn),
-      ]);
-    }
-  }
-
-  // Met à jour luck, stats & collection
-  const updatedLuck = nextLuckStacks(currentLuck, rolled, eventLuck);
+  // Met à jour luck, stats & collection (même si vendue automatiquement)
+  const updatedLuck = nextLuckStacks(currentLuck, rolled, eventLuck, pitySpeed);
   luckStacks.set(playerId, updatedLuck);
   store.incrementTotalRolls(playerId);
   const isNew = store.markAuraDiscovered(playerId, rolled);
   store.recordBestAuraIfHigher(playerId, rolled);
-  inv.scanPlayerAuras(playerId, false);
+  if (!autoSell) inv.scanPlayerAuras(playerId, false);
 
   // Feedback visuel, sonore et célébration
-  hud.showRollFeedback(playerId, rolled, isNew, updatedLuck, activeEvent);
-  if (rolled.chance >= 50) {
+  hud.showRollFeedback(playerId, rolled, isNew, updatedLuck, activeEvent, {
+    upgradeLuckMultiplier: upgLuck,
+    goldMultiplier: goldMult,
+    autoSoldCoins,
+    isBonus,
+  });
+  if (rolled.chance >= 50 && !autoSell) {
     playRollCelebration(playerId, rolled);
   }
 
+  return rolled;
+}
+
+/** Exécute un roll complet pour un joueur (inclut Auto-Sell et chance de Double Roll).
+ *  Si l'inventaire est plein et non auto-vendu, l'aura tirée est droppée au sol. */
+export function processRoll(playerId, rng = Math.random) {
+  if (!playerId) return null;
+
+  const rolled = executeSingleRoll(playerId, rng, false);
+  if (!rolled) return null;
+
+  // Chance de tirage bonus gratuit (upgrade `Double Roll`)
+  const doubleChance = store.getDoubleRollChance(playerId);
+  if (doubleChance > 0 && rng() < doubleChance) {
+    executeSingleRoll(playerId, rng, true);
+  }
+
   // Barre de recharge discrète
-  const cooldownMs = computeRollCooldownMs(events.getEventRollSpeedMultiplier());
-  if (cooldownMs >= 250 && hasApi("initiateMiddleScreenBar") && !store.isAutoRollEnabled(playerId)) {
+  const totalSpeed = events.getEventRollSpeedMultiplier() * store.getManualRollSpeedMultiplier(playerId);
+  const cooldownMs = computeRollCooldownMs(totalSpeed, 150);
+  if (cooldownMs >= 220 && hasApi("initiateMiddleScreenBar") && !store.isAutoRollEnabled(playerId)) {
     try {
       api.initiateMiddleScreenBar(playerId, cooldownMs, true);
     } catch (_) {}
@@ -150,8 +185,7 @@ export function processRoll(playerId, rng = Math.random) {
 /** Traite la file de rolls + l'auto-roll à chaque tick (borné par `maxRollsPerTick`). */
 export function tickRolls() {
   const now = getNow();
-  const cooldownMs = computeRollCooldownMs(events.getEventRollSpeedMultiplier());
-  const autoCooldownMs = Math.max(cooldownMs, Math.round(RNG_CONFIG.autoRollIntervalMs / events.getEventRollSpeedMultiplier()));
+  const eventSpeed = events.getEventRollSpeedMultiplier();
   let processed = 0;
 
   for (const playerId of getOnlinePlayers()) {
@@ -159,16 +193,19 @@ export function tickRolls() {
     const dueAt = nextRollAt.get(playerId) || 0;
     if (now < dueAt) continue;
 
+    const manualCooldownMs = computeRollCooldownMs(eventSpeed * store.getManualRollSpeedMultiplier(playerId), 150);
     const pending = queuedRolls.get(playerId) || 0;
     if (pending > 0) {
       queuedRolls.set(playerId, pending - 1);
       processRoll(playerId);
-      nextRollAt.set(playerId, now + cooldownMs);
+      nextRollAt.set(playerId, now + manualCooldownMs);
       processed++;
       continue;
     }
 
     if (store.isAutoRollEnabled(playerId)) {
+      const baseAutoMs = store.getAutoRollIntervalMs(playerId) || RNG_CONFIG.autoRollIntervalMs;
+      const autoCooldownMs = Math.max(manualCooldownMs, Math.round(baseAutoMs / eventSpeed));
       const result = processRoll(playerId);
       nextRollAt.set(playerId, now + (result ? autoCooldownMs : 2000));
       processed++;
@@ -229,8 +266,19 @@ export function unequipAura(playerId, fromShop = false) {
   return true;
 }
 
-/** Bascule l'Auto-Roll d'un joueur. */
+/** Bascule l'Auto-Roll d'un joueur (verrouillé tant que non acheté dans Upgrades). */
 export function toggleAutoRoll(playerId) {
+  if (!store.isAutoRollUnlocked(playerId)) {
+    const unlockCost = getUpgradeCost("autoroll", 0) || 60;
+    hud.playSound(playerId, "beep", 0.45, 0.8);
+    sendWarn(playerId, [
+      icon("fa-solid fa-lock", PALETTE.warn),
+      t(" Auto-Roll is locked! Buy it in the ", PALETTE.warn),
+      bold("Upgrades", PALETTE.gold),
+      t(" shop (" + formatNumber(unlockCost) + " Coins).", PALETTE.warn),
+    ]);
+    return false;
+  }
   const next = !store.isAutoRollEnabled(playerId);
   store.setAutoRollEnabled(playerId, next);
   hud.playSound(playerId, "phoneTap", 0.5, next ? 1.2 : 0.85);

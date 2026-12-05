@@ -1599,8 +1599,8 @@ function renderTierEmbellishments(ctx) {
 }
 
 /** Émet une frame de particules 3D autour d'un joueur équipé d'une aura.
- *  La taille est calculée automatiquement depuis la rareté (`aura.scale`). */
-export function renderAuraFrame(playerId, aura, timeSec, onlineCount = 1) {
+ *  La taille est calculée depuis la rareté (`aura.scale`) x bonus `Aura Size`. */
+export function renderAuraFrame(playerId, aura, timeSec, onlineCount = 1, sizeMultiplier = 1) {
   if (!aura || !hasApi("playParticleEffect") || !hasApi("getPosition")) return;
   let pos;
   try {
@@ -1610,7 +1610,8 @@ export function renderAuraFrame(playerId, aura, timeSec, onlineCount = 1) {
   }
   if (!Array.isArray(pos) || pos.length < 3) return;
 
-  const s = getAuraScale(aura);
+  const mult = Math.max(0.5, Math.min(2, Number(sizeMultiplier) || 1));
+  const s = getAuraScale(aura) * mult;
   // Particules épaisses sur les auras géantes, mais durée de vie courte pour
   // un rendu net, fluide et sans longue traînée quand le joueur se déplace.
   const excess = Math.max(0, s - AURA_FX_CONFIG.minRarityScale);
@@ -1734,13 +1735,14 @@ function attachFollowingRingEmitter(playerId, opts, offsetY) {
 
 /** Synchronise les ornements 3D attachés au joueur (`BloxdBlock` rotatif sur `HeadMesh`
  *  + 1 à 2 anneaux `ParticleEmitter` suivis côté client).
- *  Leurs dimensions grandissent automatiquement avec la rareté de l'aura. */
-export function syncPlayerAuraMeshes(playerId, aura, meshEnabled) {
+ *  Leurs dimensions grandissent avec la rareté et le bonus `Aura Size`. */
+export function syncPlayerAuraMeshes(playerId, aura, meshEnabled, sizeMultiplier = 1) {
   clearPlayerAuraMeshes(playerId);
   if (!playerId || !aura || !meshEnabled) return;
 
   const tier = getTierById(aura.tier);
-  const s = getAuraScale(aura);
+  const mult = Math.max(0.5, Math.min(2, Number(sizeMultiplier) || 1));
+  const s = getAuraScale(aura) * mult;
   const hDist = hideDistFor(aura.chance);
 
   // 1. Bloc / relique rotative au-dessus de la tête pour Epic+ (devient massif sur Sovereign)

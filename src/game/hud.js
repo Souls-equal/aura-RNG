@@ -8,7 +8,7 @@
 import { CUSTOM_BUTTONS, GAME_TITLE, PALETTE, RNG_CONFIG } from "../config.js";
 import { getTierById } from "../data/tiers.js";
 import { computeEffectiveLuck } from "../core/rng.js";
-import { getAuraSellValue } from "../core/pricing.js";
+import { getAuraSellValue, getEffectiveSellValue } from "../core/pricing.js";
 import {
   formatChance,
   formatChanceShort,
@@ -201,6 +201,7 @@ export function updatePlayerHud(playerId, context) {
     rarestAura,
     money,
     luckStacks,
+    upgradeLuckMultiplier = 1,
     autoRoll,
     activeEvent,
     eventSecondsLeft,
@@ -211,7 +212,7 @@ export function updatePlayerHud(playerId, context) {
   } = context;
 
   const eventLuck = activeEvent ? activeEvent.luckMultiplier : 1;
-  const effectiveLuck = computeEffectiveLuck(luckStacks, eventLuck);
+  const effectiveLuck = computeEffectiveLuck(luckStacks, eventLuck, upgradeLuckMultiplier);
   const stacks = luckStacks || 0;
   const luckFraction = Math.min(1, stacks / RNG_CONFIG.maxLuckStacks);
 
@@ -458,11 +459,15 @@ export function updatePlayerLeaderboard(playerId, bestAura, money, totalRolls) {
 // FEEDBACK DES ROLLS, ÉQUIPEMENT & ANNONCES
 // =========================================================================
 
-export function showRollFeedback(playerId, aura, isNewDiscovery, luckStacks, activeEvent) {
+export function showRollFeedback(playerId, aura, isNewDiscovery, luckStacks, activeEvent, opts = null) {
   const tier = getTierById(aura.tier);
   const eventLuck = activeEvent ? activeEvent.luckMultiplier : 1;
-  const effectiveLuck = computeEffectiveLuck(luckStacks, eventLuck);
-  const sellVal = getAuraSellValue(aura);
+  const upgLuck = opts && opts.upgradeLuckMultiplier ? opts.upgradeLuckMultiplier : 1;
+  const goldMult = opts && opts.goldMultiplier ? opts.goldMultiplier : 1;
+  const autoSoldCoins = opts && opts.autoSoldCoins > 0 ? opts.autoSoldCoins : 0;
+  const isBonus = Boolean(opts && opts.isBonus);
+  const effectiveLuck = computeEffectiveLuck(luckStacks, eventLuck, upgLuck);
+  const sellVal = autoSoldCoins > 0 ? autoSoldCoins : getEffectiveSellValue(aura, goldMult);
 
   const lower = [
     icon(aura.block),
@@ -473,6 +478,10 @@ export function showRollFeedback(playerId, aura, isNewDiscovery, luckStacks, act
     t("  (" + formatChance(aura.chance) + ")", PALETTE.soft),
   ];
 
+  if (isBonus) {
+    lower.push(t("  ", PALETTE.text), bold("2x BONUS", PALETTE.market));
+  }
+
   if (isNewDiscovery) {
     lower.push(t("  ", PALETTE.text), bold("NEW", PALETTE.gold));
   }
@@ -480,7 +489,9 @@ export function showRollFeedback(playerId, aura, isNewDiscovery, luckStacks, act
   lower.push(
     sep(),
     icon("Gold Coin"),
-    t(" " + formatCompact(sellVal), PALETTE.gold),
+    autoSoldCoins > 0
+      ? bold(" +" + formatCompact(sellVal) + " Auto-Sold", PALETTE.gold)
+      : t(" " + formatCompact(sellVal), PALETTE.gold),
     sep(),
     icon("Lucky Clover"),
     t(" " + formatMult(effectiveLuck), PALETTE.luck),
