@@ -21,38 +21,33 @@ import * as shop from "./shop.js";
 import * as store from "./store.js";
 
 function showHelp(playerId, owner) {
-  const lines = [
-    divider(26, PALETTE.brand),
+  sendChat(playerId, [
+    divider(22, PALETTE.brand),
     icon("fa-solid fa-terminal", PALETTE.brand),
-    bold("  Aura RNG Commands\n", PALETTE.brand),
-    bold("/aura sell", PALETTE.gold), t(" - Open the Sell shop\n", PALETTE.soft),
-    bold("/aura market", PALETTE.market), t(" - Open the rotating Aura Market\n", PALETTE.soft),
-    bold("/aura options", PALETTE.brand), t(" - Open settings & stats\n", PALETTE.soft),
+    bold(" Aura RNG Commands\n", PALETTE.brand),
+    bold("/aura sell", PALETTE.gold), t(" | ", PALETTE.divider),
+    bold("/aura market", PALETTE.market), t(" | ", PALETTE.divider),
+    bold("/aura options\n", PALETTE.brand),
     bold("/aura autoroll", PALETTE.success), t(" - Toggle Auto-Roll\n", PALETTE.soft),
-    bold("/aura equip", PALETTE.text), t(" - Equip the aura in your hand\n", PALETTE.soft),
-    bold("/aura unequip", PALETTE.text), t(" - Unequip your current aura\n", PALETTE.soft),
-    bold("/aura scale <0.6-2.5>", PALETTE.text), t(" - Set aura visual size\n", PALETTE.soft),
-    bold("/aura stats", PALETTE.text), t(" - Show your collection stats\n", PALETTE.soft),
-    bold("/aura value <name>", PALETTE.text), t(" - Check sell & market price of an aura\n", PALETTE.soft),
-  ];
+    bold("/aura equip", PALETTE.text), t(" / ", PALETTE.divider),
+    bold("unequip", PALETTE.text), t(" - Manage aura\n", PALETTE.soft),
+    bold("/aura scale <0.6-2.5>", PALETTE.text), t(" - Aura size\n", PALETTE.soft),
+    bold("/aura stats", PALETTE.text), t(" | ", PALETTE.divider),
+    bold("/aura value <name>\n", PALETTE.text),
+    divider(22, PALETTE.brand),
+  ]);
 
   if (owner) {
-    lines.push(
-      divider(26, PALETTE.divider),
+    sendChat(playerId, [
       icon("fa-solid fa-crown", PALETTE.gold),
-      bold("  Owner Commands\n", PALETTE.gold),
-      bold("/aura npc sell", PALETTE.gold), t(" - Move Sell NPC to your spot\n", PALETTE.soft),
-      bold("/aura npc market", PALETTE.market), t(" - Move Market NPC to your spot\n", PALETTE.soft),
-      bold("/aura npc reset", PALETTE.soft), t(" - Reset NPC default positions\n", PALETTE.soft),
-      bold("/aura npc respawn", PALETTE.soft), t(" - Respawn both NPCs\n", PALETTE.soft),
-      bold("/aura restock", PALETTE.market), t(" - Force rotate 6 Market auras\n", PALETTE.soft),
-      bold("/aura event <name|random|end>", PALETTE.brand), t(" - Manage world events\n", PALETTE.soft),
-      bold("/aura give <aura> [qty]", PALETTE.success), t(" - Give yourself an aura\n", PALETTE.soft),
-      bold("/aura money <amount>", PALETTE.gold), t(" - Add Coins to your balance\n", PALETTE.soft),
-    );
+      bold(" Owner Commands\n", PALETTE.gold),
+      bold("/aura npc <sell|market|reset|respawn>\n", PALETTE.gold),
+      bold("/aura restock", PALETTE.market), t(" - Rotate 6 Market auras\n", PALETTE.soft),
+      bold("/aura event <name|random|end>\n", PALETTE.brand),
+      bold("/aura give <aura> [qty]", PALETTE.success), t(" | ", PALETTE.divider),
+      bold("/aura money <amt>", PALETTE.gold),
+    ]);
   }
-  lines.push(divider(26, PALETTE.brand));
-  sendChat(playerId, lines);
 }
 
 function getPlayerYaw(playerId) {

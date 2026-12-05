@@ -214,9 +214,9 @@ export const PALETTE = {
   market: "#C4B5FD",
   marketStrong: "#A78BFA",
   event: "#93C5FD",
-  panelDark: "rgba(15, 23, 42, 0.84)",
-  panelSub: "rgba(15, 23, 42, 0.72)",
-  barBg: "rgba(30, 41, 59, 0.85)",
+  panelDark: "#0F172AD6",
+  panelSub: "#0F172AB8",
+  barBg: "#1E293BD9",
 };
 
 /** Clés PlayerDb (compatibles avec les anciennes sauvegardes `equippedAura`, `money`, `auraScale`). */

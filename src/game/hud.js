@@ -17,11 +17,41 @@ import {
   formatMult,
 } from "../utils/format.js";
 import { getNow, getOnlinePlayers, hasApi, reportError } from "../utils/safe.js";
-import { bold, broadcastChat, chatLine, divider, icon, progressBar, sep, t, tag } from "../utils/text.js";
+import {
+  bold,
+  broadcastChat,
+  BUDGET_MESSAGE,
+  BUDGET_SIDEBAR,
+  chatLine,
+  divider,
+  fitTextStyling,
+  icon,
+  measurePayload,
+  progressBar,
+  sanitizeNameTag,
+  sep,
+  t,
+  tag,
+} from "../utils/text.js";
 import * as store from "./store.js";
 
 /** Timers d'auto-effacement des dialogues PNJ : playerId -> timestamp ms. */
 const dialogueDeadlines = new Map();
+/** Cache JSON des options HUD déjà envoyées (évite les envois identiques chaque seconde). */
+const lastHudPayloads = new Map();
+
+function setHudOptionIfChanged(playerId, optionName, value) {
+  let json = "";
+  try {
+    json = JSON.stringify(value);
+  } catch (_) {
+    return;
+  }
+  const cacheKey = playerId + "::" + optionName;
+  if (lastHudPayloads.get(cacheKey) === json) return;
+  lastHudPayloads.set(cacheKey, json);
+  api.setClientOption(playerId, optionName, value);
+}
 
 /** Colonnes officielles du leaderboard lobby Bloxd. */
 const LEADERBOARD_SCHEMA = {
@@ -97,8 +127,8 @@ export function showDialogue(playerId, speakerParts, line, voice = "regular", du
   if (!playerId || !hasApi("setClientOption")) return;
   try {
     api.setClientOption(playerId, "dialogue", {
-      line: String(line),
-      speakerName: speakerParts,
+      line: String(line).slice(0, 260),
+      speakerName: typeof speakerParts === "string" ? speakerParts : fitTextStyling(speakerParts, 350),
       voice,
       animateIn: true,
     });
@@ -128,6 +158,10 @@ export function tickDialogues() {
 
 export function forgetPlayerHud(playerId) {
   dialogueDeadlines.delete(playerId);
+  const prefixKey = playerId + "::";
+  for (const key of Array.from(lastHudPayloads.keys())) {
+    if (key.startsWith(prefixKey)) lastHudPayloads.delete(key);
+  }
 }
 
 // =========================================================================
@@ -145,9 +179,7 @@ export function updatePlayerHud(playerId, context) {
     autoRoll,
     activeEvent,
     eventSecondsLeft,
-    eventDurationSec,
     marketSecondsLeft,
-    marketDurationSec,
     discoveredCount,
     totalAuras,
     totalRolls,
@@ -157,108 +189,77 @@ export function updatePlayerHud(playerId, context) {
   const effectiveLuck = computeEffectiveLuck(luckStacks, eventLuck);
   const luckFraction = Math.min(1, (luckStacks || 0) / RNG_CONFIG.maxLuckStacks);
 
-  const ui = [
+  // Construit des blocs compacts et priorisés pour rester confortablement
+  // sous la limite QuickJS `InternalError: Argument too large` (~1 400 o).
+  const core = [
     icon("fa-solid fa-dice", PALETTE.brand),
-    t("  ", PALETTE.text),
-    bold(GAME_TITLE.toUpperCase() + "\n", PALETTE.brand, "15px"),
-    divider(18),
+    bold(" " + GAME_TITLE.toUpperCase() + "\n", PALETTE.brand),
   ];
 
-  // Aura équipée
-  ui.push(
-    icon("Glowing", PALETTE.soft),
-    t(" Equipped\n", PALETTE.muted, { fontSize: "12px" }),
-  );
   if (equippedAura) {
     const tier = getTierById(equippedAura.tier);
-    ui.push(
+    core.push(
       icon(equippedAura.block),
-      t(" ", PALETTE.text),
-      bold(equippedAura.name, equippedAura.nameColor),
-      t("  ", PALETTE.text),
-      ...tag(tier.short, tier.color),
-      t("\n" + formatChance(equippedAura.chance) + "\n\n", PALETTE.soft, { fontSize: "12px" }),
+      bold(" " + equippedAura.name, equippedAura.nameColor),
+      t(" [" + tier.short + "]\n" + formatChance(equippedAura.chance) + "\n", PALETTE.soft),
     );
   } else {
-    ui.push(t("None (Sneak + click aura)\n\n", PALETTE.muted, { fontSize: "12px" }));
+    core.push(t("No aura equipped\n", PALETTE.muted));
   }
 
-  // Plus rare en inventaire (ou meilleur historique)
-  ui.push(
-    icon("fa-solid fa-crown", PALETTE.gold),
-    t(" Rarest Owned\n", PALETTE.muted, { fontSize: "12px" }),
-  );
-  if (rarestAura) {
-    ui.push(
-      icon(rarestAura.block),
-      t(" ", PALETTE.text),
-      bold(rarestAura.name, rarestAura.nameColor),
-      t(" (" + formatChanceShort(rarestAura.chance) + ")\n\n", PALETTE.soft, { fontSize: "12px" }),
-    );
-  } else {
-    ui.push(t("Roll to discover auras\n\n", PALETTE.muted, { fontSize: "12px" }));
-  }
-
-  // Monnaie & Collection
-  ui.push(
+  core.push(
     icon("Gold Coin"),
-    t(" Coins: ", PALETTE.muted),
-    bold(formatCompact(money) + "\n", PALETTE.gold),
+    bold(" " + formatCompact(money), PALETTE.gold),
+    "  ",
     icon("Book"),
-    t(" Index: ", PALETTE.muted),
-    bold(discoveredCount + " / " + totalAuras, PALETTE.text),
-    t("  (", PALETTE.muted),
-    t(formatCompact(totalRolls) + " rolls)\n\n", PALETTE.soft),
-  );
-
-  // Jauge de Luck (ProgressBar native Bloxd)
-  ui.push(
+    t(" " + discoveredCount + "/" + totalAuras + " (" + formatCompact(totalRolls) + ")\n", PALETTE.soft),
     icon("Lucky Clover"),
-    t(" Luck ", PALETTE.muted),
-    bold(formatMult(effectiveLuck), PALETTE.luck),
-    t("  (" + (luckStacks || 0) + "/" + RNG_CONFIG.maxLuckStacks + ")\n", PALETTE.soft, { fontSize: "11px" }),
+    bold(" " + formatMult(effectiveLuck), PALETTE.luck),
+    t(
+      " (" + (luckStacks || 0) + "/" + RNG_CONFIG.maxLuckStacks + ")" + (autoRoll ? " AUTO" : "") + "\n",
+      autoRoll ? PALETTE.success : PALETTE.muted,
+    ),
     progressBar(luckFraction, "#34D399", "#38BDF8"),
-    t("\n", PALETTE.text),
   );
 
-  // État Auto-Roll
-  if (autoRoll) {
-    ui.push(
-      t("\n", PALETTE.text),
-      icon("fa-solid fa-arrows-rotate", PALETTE.success),
-      bold(" Auto-Roll: ON\n", PALETTE.success, "12px"),
-    );
+  // Blocs secondaires ajoutés seulement s'ils tiennent sous BUDGET_SIDEBAR
+  const optionalBlocks = [];
+  if (rarestAura && (!equippedAura || rarestAura.name !== equippedAura.name)) {
+    optionalBlocks.push([
+      "\n",
+      icon("fa-solid fa-crown", PALETTE.gold),
+      bold(" " + rarestAura.name, rarestAura.nameColor),
+      t(" " + formatChanceShort(rarestAura.chance), PALETTE.soft),
+    ]);
   }
-
-  // Événement mondial actif
   if (activeEvent) {
-    const frac = eventDurationSec > 0 ? eventSecondsLeft / eventDurationSec : 0;
-    ui.push(
-      divider(18),
+    optionalBlocks.push([
+      "\n",
       icon(activeEvent.icon, activeEvent.color),
-      t(" ", PALETTE.text),
-      bold(activeEvent.name, activeEvent.color),
-      t("  " + formatDuration(eventSecondsLeft) + "\n", PALETTE.soft, { fontSize: "12px" }),
-      t("Luck " + formatMult(activeEvent.luckMultiplier) + "  |  Roll " + formatMult(activeEvent.rollSpeedMultiplier) + "\n", PALETTE.soft, { fontSize: "11px" }),
-      progressBar(frac, activeEvent.color, PALETTE.brand),
-      t("\n", PALETTE.text),
-    );
+      bold(" " + activeEvent.name, activeEvent.color),
+      t(" " + formatDuration(eventSecondsLeft), PALETTE.soft),
+    ]);
+  }
+  if (typeof marketSecondsLeft === "number") {
+    optionalBlocks.push([
+      "\n",
+      icon("fa-solid fa-store", PALETTE.market),
+      t(" Market ", PALETTE.muted),
+      bold(formatDuration(marketSecondsLeft), PALETTE.market),
+    ]);
   }
 
-  // Compte à rebours du shop périodique (Aura Market)
-  if (typeof marketSecondsLeft === "number") {
-    const mFrac = marketDurationSec > 0 ? marketSecondsLeft / marketDurationSec : 0;
-    ui.push(
-      divider(18),
-      icon("fa-solid fa-store", PALETTE.market),
-      t(" Aura Market  ", PALETTE.muted, { fontSize: "12px" }),
-      bold(formatDuration(marketSecondsLeft) + "\n", PALETTE.market, "12px"),
-      progressBar(mFrac, PALETTE.marketStrong, PALETTE.brand),
-    );
+  let ui = core;
+  for (let i = 0; i < optionalBlocks.length; i++) {
+    const candidate = fitTextStyling(ui.concat(optionalBlocks[i]), BUDGET_SIDEBAR + 512);
+    if (measurePayload(candidate) <= BUDGET_SIDEBAR) {
+      ui = candidate;
+    }
   }
+  ui = fitTextStyling(ui, BUDGET_SIDEBAR);
 
   try {
-    api.setClientOption(playerId, "RightInfoText", ui);
+    setHudOptionIfChanged(playerId, "RightInfoText", ui);
   } catch (error) {
     reportError("RightInfoText", error);
   }
@@ -271,40 +272,48 @@ export function updatePlayerHud(playerId, context) {
 
 function updateTopBanner(playerId, activeEvent, eventSecondsLeft, marketSecondsLeft) {
   try {
+    let parts = null;
     if (activeEvent) {
-      api.setClientOption(playerId, "middleTextTop", [
-        icon(activeEvent.icon, activeEvent.color),
-        t(" ", PALETTE.text),
-        bold(activeEvent.name, activeEvent.color),
-        sep(),
-        t("Luck " + formatMult(activeEvent.luckMultiplier), PALETTE.luck),
-        sep(),
-        icon("fa-solid fa-hourglass", PALETTE.soft),
-        t(" " + formatDuration(eventSecondsLeft), PALETTE.text),
-      ]);
+      parts = fitTextStyling(
+        [
+          icon(activeEvent.icon, activeEvent.color),
+          " ",
+          bold(activeEvent.name, activeEvent.color),
+          sep(),
+          t("Luck " + formatMult(activeEvent.luckMultiplier), PALETTE.luck),
+          sep(),
+          icon("fa-solid fa-hourglass", PALETTE.soft),
+          " " + formatDuration(eventSecondsLeft),
+        ],
+        BUDGET_SIDEBAR,
+      );
     } else if (typeof marketSecondsLeft === "number") {
-      api.setClientOption(playerId, "middleTextTop", [
-        icon("fa-solid fa-store", PALETTE.market),
-        t(" Market Restock ", PALETTE.soft),
-        bold(formatDuration(marketSecondsLeft), PALETTE.market),
-        sep(),
-        icon("fa-solid fa-dice", PALETTE.brand),
-        t(" Click or [R] to Roll", PALETTE.soft),
-      ]);
+      parts = fitTextStyling(
+        [
+          icon("fa-solid fa-store", PALETTE.market),
+          t(" Market ", PALETTE.soft),
+          bold(formatDuration(marketSecondsLeft), PALETTE.market),
+          sep(),
+          icon("fa-solid fa-dice", PALETTE.brand),
+          t(" Click / [R] to Roll", PALETTE.soft),
+        ],
+        BUDGET_SIDEBAR,
+      );
     }
+    if (parts) setHudOptionIfChanged(playerId, "middleTextTop", parts);
   } catch (_) {}
 }
 
 function updateHeaderChips(playerId, effectiveLuck, autoRoll, discoveredCount, totalAuras) {
   try {
     const chips = [
-      [icon("Lucky Clover"), t(" " + formatMult(effectiveLuck), PALETTE.luck, { bold: true })],
-      [icon("Book"), t(" " + discoveredCount + "/" + totalAuras, PALETTE.soft)],
+      fitTextStyling([icon("Lucky Clover"), bold(" " + formatMult(effectiveLuck), PALETTE.luck)], 300),
+      fitTextStyling([icon("Book"), t(" " + discoveredCount + "/" + totalAuras, PALETTE.soft)], 300),
     ];
     if (autoRoll) {
-      chips.push([icon("fa-solid fa-arrows-rotate", PALETTE.success), t(" AUTO", PALETTE.success, { bold: true })]);
+      chips.push(fitTextStyling([icon("fa-solid fa-arrows-rotate", PALETTE.success), bold(" AUTO", PALETTE.success)], 300));
     }
-    api.setClientOption(playerId, "headerChips", chips);
+    setHudOptionIfChanged(playerId, "headerChips", chips);
   } catch (_) {}
 }
 
@@ -319,7 +328,8 @@ export function updatePlayerNameTag(playerId, aura) {
     try { playerName = api.getEntityName(playerId) || playerName; } catch (_) {}
   }
 
-  const tagInfo = {
+  // `nameTagInfo` accepte strictement `StyledText[]` (aucun `{ icon }`).
+  const raw = {
     content: [bold(playerName, PALETTE.text)],
     backgroundColor: PALETTE.panelDark,
     subtitleBackgroundColor: PALETTE.panelSub,
@@ -328,14 +338,13 @@ export function updatePlayerNameTag(playerId, aura) {
 
   if (aura) {
     const tier = getTierById(aura.tier);
-    tagInfo.subtitle = [
-      icon(aura.block),
-      t(" ", PALETTE.text),
+    raw.subtitle = [
+      bold("[" + tier.short + "] ", tier.color),
       bold(aura.name, aura.nameColor),
-      t("  " + formatChanceShort(aura.chance), PALETTE.soft),
+      t(" " + formatChanceShort(aura.chance), PALETTE.soft),
     ];
     if (tier.borderStyle) {
-      tagInfo.border = {
+      raw.border = {
         colour: tier.color,
         style: tier.borderStyle,
         width: "2px",
@@ -343,8 +352,11 @@ export function updatePlayerNameTag(playerId, aura) {
       };
     }
   } else {
-    tagInfo.subtitle = [t("No Aura Equipped", PALETTE.muted)];
+    raw.subtitle = [t("No Aura Equipped", PALETTE.muted)];
   }
+
+  const tagInfo = sanitizeNameTag(raw);
+  if (!tagInfo) return;
 
   try {
     api.setTargetedPlayerSettingForEveryone(playerId, "nameTagInfo", tagInfo, true);
@@ -406,7 +418,7 @@ export function showRollFeedback(playerId, aura, isNewDiscovery, luckStacks, act
 
   if (hasApi("setClientOption")) {
     try {
-      api.setClientOption(playerId, "middleTextLower", lower);
+      api.setClientOption(playerId, "middleTextLower", fitTextStyling(lower, BUDGET_SIDEBAR));
     } catch (_) {}
   }
 
@@ -416,14 +428,17 @@ export function showRollFeedback(playerId, aura, isNewDiscovery, luckStacks, act
     try {
       api.queueMiddleTextUpper(
         playerId,
-        [
-          icon(tier.icon, tier.color),
-          t("  ", PALETTE.text),
-          bold(aura.name.toUpperCase(), aura.nameColor),
-          t("  ", PALETTE.text),
-          icon(aura.block),
-          t("\n" + tier.label + "  -  " + formatChance(aura.chance), tier.accent, { fontSize: "14px" }),
-        ],
+        fitTextStyling(
+          [
+            icon(tier.icon, tier.color),
+            " ",
+            bold(aura.name.toUpperCase(), aura.nameColor),
+            " ",
+            icon(aura.block),
+            t("\n" + tier.label + " - " + formatChance(aura.chance), tier.accent),
+          ],
+          BUDGET_SIDEBAR,
+        ),
         duration,
       );
     } catch (_) {}
@@ -431,7 +446,10 @@ export function showRollFeedback(playerId, aura, isNewDiscovery, luckStacks, act
     try {
       api.sendFlyingMiddleMessage(
         playerId,
-        [icon("fa-solid fa-star", PALETTE.gold), bold(" New Aura: ", PALETTE.gold), bold(aura.name, aura.nameColor)],
+        fitTextStyling(
+          [icon("fa-solid fa-star", PALETTE.gold), bold(" New Aura: ", PALETTE.gold), bold(aura.name, aura.nameColor)],
+          BUDGET_MESSAGE,
+        ),
         0,
         1400,
       );
@@ -474,42 +492,29 @@ export function showRollFeedback(playerId, aura, isNewDiscovery, luckStacks, act
 export function sendShopBanner(playerId, parts) {
   if (!playerId || !hasApi("sendOverShopInfo")) return;
   try {
-    api.sendOverShopInfo(playerId, parts);
+    api.sendOverShopInfo(playerId, fitTextStyling(parts, BUDGET_MESSAGE));
   } catch (_) {}
 }
 
 export function buildWelcomeMessage(auraCount) {
-  return [
-    divider(28, PALETTE.brand),
-    icon("fa-solid fa-dice", PALETTE.brand),
-    t("  ", PALETTE.text),
-    bold("Welcome to " + GAME_TITLE + " v2\n", PALETTE.brand, "16px"),
-    t("  ", PALETTE.text),
-    icon("fa-solid fa-sparkle", PALETTE.soft),
-    t(" " + auraCount + " unique 3D auras to collect, from 1 in 2 to 1 in 100M.\n", PALETTE.soft),
-    t("  ", PALETTE.text),
-    icon("fa-solid fa-bolt", PALETTE.luck),
-    t(" Click or press ", PALETTE.soft),
-    bold("[R]", PALETTE.text),
-    t(" to roll  |  ", PALETTE.soft),
-    bold("[G]", PALETTE.text),
-    t(" Auto-Roll  |  ", PALETTE.soft),
-    bold("Sneak + Click / [F]", PALETTE.text),
-    t(" Equip\n", PALETTE.soft),
-    t("  ", PALETTE.text),
-    icon("Gold Coin"),
-    t(" Visit ", PALETTE.soft),
-    bold("Aura Broker", PALETTE.gold),
-    t(" to sell auras  |  ", PALETTE.soft),
-    icon("fa-solid fa-store", PALETTE.market),
-    t(" ", PALETTE.text),
-    bold("Aura Merchant", PALETTE.market),
-    t(" rotates 6 random auras!\n", PALETTE.soft),
-    t("  ", PALETTE.text),
-    icon("fa-solid fa-circle-info", PALETTE.muted),
-    t(" Type ", PALETTE.muted),
-    bold("/aura help", PALETTE.soft),
-    t(" for all commands.\n", PALETTE.muted),
-    divider(28, PALETTE.brand),
-  ];
+  return fitTextStyling(
+    [
+      divider(24, PALETTE.brand),
+      icon("fa-solid fa-dice", PALETTE.brand),
+      bold(" Welcome to " + GAME_TITLE + " v2\n", PALETTE.brand),
+      icon("fa-solid fa-sparkle", PALETTE.soft),
+      t(" " + auraCount + " 3D auras (1/2 to 1/100M)\n", PALETTE.soft),
+      icon("fa-solid fa-bolt", PALETTE.luck),
+      t(" Click/[R] Roll | [G] Auto | Sneak+Click/[F] Equip\n", PALETTE.soft),
+      icon("Gold Coin"),
+      bold(" Aura Broker", PALETTE.gold),
+      t(" sells auras | ", PALETTE.soft),
+      icon("fa-solid fa-store", PALETTE.market),
+      bold(" Aura Merchant", PALETTE.market),
+      t(" rotates 6 random auras\n", PALETTE.soft),
+      t("Type /aura help for commands.\n", PALETTE.muted),
+      divider(24, PALETTE.brand),
+    ],
+    BUDGET_MESSAGE,
+  );
 }

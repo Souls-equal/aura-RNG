@@ -31,6 +31,13 @@ et les adapte à ce dépôt. À relire au début de chaque tâche.
   `tests/support/assets-snapshot.json`.
 - **Couleurs CSS simples uniquement** (`#hex`, `rgb()`/`rgba()`, `hsl()`, noms
   CSS) dans `CustomTextStyling` et `ProgressBar`.
+- **Limite d'argument QuickJS (`InternalError: Argument too large`)** : cette
+  erreur contourne `try/catch` et coupe `tick`. Toujours borner les payloads
+  `CustomTextStyling` via `fitTextStyling` (`BUDGET_SIDEBAR = 1350`,
+  `BUDGET_MESSAGE = 1350`, `BUDGET_SHOP = 1400`).
+- **`nameTagInfo` strict** : `content` et `subtitle` n'acceptent que
+  `StyledText[]` (`{ str: string, style?: TextStyle }[]`) — **jamais** d'icône
+  `{ icon }`. Toujours passer par `sanitizeNameTag()`.
 - Le World Code collé en jeu est limité à **512 000 caractères** ; le build
   échoue au-delà.
 
