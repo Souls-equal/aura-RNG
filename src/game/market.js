@@ -117,12 +117,11 @@ export function restockMarket(announce = true, rng = Math.random) {
     broadcastChat(
       chatLine(
         [
-          bold("Aura Market Restocked", PALETTE.market),
-          t(" (#" + rotationNumber + ") — 6 random auras available for ", PALETTE.soft),
+          bold("New Market!", PALETTE.market),
+          t(" 6 random auras for ", PALETTE.soft),
           bold(formatDuration(secondsLeft), PALETTE.text),
-          t("!", PALETTE.soft),
           sep(),
-          t("Featured: ", PALETTE.muted),
+          t("Best: ", PALETTE.muted),
           icon(featured.block),
           t(" ", PALETTE.text),
           bold(featured.name, featured.nameColor),

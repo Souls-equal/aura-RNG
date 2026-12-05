@@ -17,7 +17,7 @@ export function buildAuraItemAttributes(aura) {
   const sellVal = getAuraSellValue(aura);
   return {
     customDisplayName: `Aura ${aura.name} (${formatChanceShort(aura.chance)})`,
-    customDescription: `${aura.tierLabel} | Value: ${formatNumber(sellVal)} Coins | Sneak + click or press F to equip`,
+    customDescription: `${aura.tierLabel} | Sell: ${formatNumber(sellVal)} Coins | Sneak + Click to wear`,
     customAttributes: {
       isAura: true,
       auraName: aura.name,

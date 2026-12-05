@@ -57,7 +57,7 @@ function setHudOptionIfChanged(playerId, optionName, value) {
 /** Colonnes officielles du leaderboard lobby Bloxd. */
 const LEADERBOARD_SCHEMA = {
   name: { displayName: "Player", sortPriority: 0 },
-  best: { displayName: "Rarest Aura", sortPriority: 2 },
+  best: { displayName: "Best Aura", sortPriority: 2 },
   coins: { displayName: "Coins", sortPriority: 1 },
   rolls: { displayName: "Rolls", sortPriority: 0 },
 };
@@ -200,7 +200,7 @@ export function updatePlayerHud(playerId, context) {
       t(" [" + tier.short + "]\n" + formatChance(equippedAura.chance) + "\n", PALETTE.soft),
     );
   } else {
-    core.push(t("No aura equipped\n", PALETTE.muted));
+    core.push(t("No aura on\n", PALETTE.muted));
   }
 
   core.push(
@@ -291,7 +291,7 @@ function updateTopBanner(playerId, activeEvent, eventSecondsLeft, marketSecondsL
           bold(formatDuration(marketSecondsLeft), PALETTE.market),
           sep(),
           icon("fa-solid fa-dice", PALETTE.brand),
-          t(" Click to Roll | [F] Auto", PALETTE.soft),
+          t(" Click: Roll | [F]: Auto", PALETTE.soft),
         ],
         BUDGET_SIDEBAR,
       );
@@ -348,7 +348,7 @@ export function updatePlayerNameTag(playerId, aura) {
       };
     }
   } else {
-    raw.subtitle = [t("No Aura Equipped", PALETTE.muted)];
+    raw.subtitle = [t("No Aura", PALETTE.muted)];
   }
 
   const tagInfo = sanitizeNameTag(raw);
@@ -443,7 +443,7 @@ export function showRollFeedback(playerId, aura, isNewDiscovery, luckStacks, act
       api.sendFlyingMiddleMessage(
         playerId,
         fitTextStyling(
-          [icon("fa-solid fa-star", PALETTE.gold), bold(" New Aura: ", PALETTE.gold), bold(aura.name, aura.nameColor)],
+          [icon("fa-solid fa-star", PALETTE.gold), bold(" New! ", PALETTE.gold), bold(aura.name, aura.nameColor)],
           BUDGET_MESSAGE,
         ),
         0,
@@ -467,13 +467,13 @@ export function showRollFeedback(playerId, aura, isNewDiscovery, luckStacks, act
           icon(tier.icon, tier.color),
           t(" ", PALETTE.text),
           bold(playerName, PALETTE.text),
-          t(" rolled ", PALETTE.soft),
+          t(" got ", PALETTE.soft),
           icon(aura.block),
           t(" ", PALETTE.text),
           bold(aura.name, aura.nameColor),
           t(" ", PALETTE.text),
           ...tag(tier.label, tier.color),
-          t("  (" + formatChance(aura.chance) + ")", PALETTE.soft),
+          t(" (" + formatChance(aura.chance) + ")!", PALETTE.soft),
         ],
         "fa-solid fa-trophy",
         tier.color,
@@ -497,18 +497,18 @@ export function buildWelcomeMessage(auraCount) {
     [
       divider(24, PALETTE.brand),
       icon("fa-solid fa-dice", PALETTE.brand),
-      bold(" Welcome to " + GAME_TITLE + " v2\n", PALETTE.brand),
+      bold(" Welcome to " + GAME_TITLE + "!\n", PALETTE.brand),
       icon("fa-solid fa-sparkle", PALETTE.soft),
-      t(" " + auraCount + " 3D auras (1/2 to 1/100M)\n", PALETTE.soft),
+      t(" Click to roll an aura (" + auraCount + " to find!)\n", PALETTE.soft),
       icon("fa-solid fa-bolt", PALETTE.luck),
-      t(" Click Roll | [F] Auto-Roll | Sneak+Click Equip\n", PALETTE.soft),
+      t(" [F] Auto-Roll | Hold aura + Sneak+Click to wear\n", PALETTE.soft),
       icon("Gold Coin"),
       bold(" Aura Broker", PALETTE.gold),
-      t(" sells auras | ", PALETTE.soft),
+      t(": sell | ", PALETTE.soft),
       icon("fa-solid fa-store", PALETTE.market),
       bold(" Aura Merchant", PALETTE.market),
-      t(" rotates 6 random auras\n", PALETTE.soft),
-      t("Type /aura help for commands.\n", PALETTE.muted),
+      t(": buy 6 random auras\n", PALETTE.soft),
+      t("Type /aura help for help.\n", PALETTE.muted),
       divider(24, PALETTE.brand),
     ],
     BUDGET_MESSAGE,

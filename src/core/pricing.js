@@ -46,5 +46,5 @@ export function getAuraBuyValue(aura) {
   return Math.max(sell + 1, nice);
 }
 
-/** Description courte de la formule affichée dans la carte Guide du shop Sell. */
-export const SELL_FORMULA_LABEL = "4 x (rarity ^ 0.85)";
+/** Explication simple des prix affichée dans la carte Guide du shop Sell. */
+export const SELL_FORMULA_LABEL = "Rarer aura = More Coins!";

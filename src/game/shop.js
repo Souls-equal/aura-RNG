@@ -137,7 +137,7 @@ export function ensureCategories() {
       sortPriority: SHOP_CATEGORIES.sell.sortPriority,
       description: [
         icon("Gold Coin"),
-        t(" Trade your auras for Coins based on their rarity.", PALETTE.soft),
+        t(" Sell your auras for Coins.", PALETTE.soft),
       ],
     });
     api.configureShopCategory(CAT_MARKET, {
@@ -145,7 +145,7 @@ export function ensureCategories() {
       sortPriority: SHOP_CATEGORIES.market.sortPriority,
       description: [
         icon("fa-solid fa-store", PALETTE.market),
-        t(" Six completely random auras rotated every " + formatDuration(MARKET_CONFIG.rotationDurationSec) + ".", PALETTE.soft),
+        t(" 6 random auras. Changes every " + formatDuration(MARKET_CONFIG.rotationDurationSec) + ".", PALETTE.soft),
       ],
     });
     api.configureShopCategory(CAT_OPTIONS, {
@@ -153,7 +153,7 @@ export function ensureCategories() {
       sortPriority: SHOP_CATEGORIES.options.sortPriority,
       description: [
         icon("fa-solid fa-gear", PALETTE.brand),
-        t(" Aura size, Auto-Roll, 3D ornaments, music & collection stats.", PALETTE.soft),
+        t(" Auto-Roll, 3D effects, music, and stats.", PALETTE.soft),
       ],
     });
     categoriesConfigured = true;
@@ -277,42 +277,41 @@ export function renderSellShop(playerId) {
     image: "Book",
     sortPriority: 1000,
     canBuy: false,
-    buyButtonText: [icon("fa-solid fa-circle-info", PALETTE.brand), t(" Formula", PALETTE.soft)],
-    customTitle: [icon("Gold Coin"), bold(" Aura Valuation Guide", PALETTE.gold)],
+    buyButtonText: [icon("fa-solid fa-circle-info", PALETTE.brand), t(" Info", PALETTE.soft)],
+    customTitle: [icon("Gold Coin"), bold(" How Prices Work", PALETTE.gold)],
     description: [
-      t("Formula: ", PALETTE.muted),
       bold(SELL_FORMULA_LABEL + "\n", PALETTE.brand),
       t("1/10 = ", PALETTE.muted), t(formatNumber(ex10) + "  |  ", PALETTE.gold),
       t("1/100 = ", PALETTE.muted), t(formatNumber(ex100) + "\n", PALETTE.gold),
       t("1/1,000 = ", PALETTE.muted), t(formatNumber(ex1000) + "  |  ", PALETTE.gold),
       t("1/100K = ", PALETTE.muted), t(formatCompact(ex100k) + "\n", PALETTE.gold),
-      t("Bag Value: ", PALETTE.muted),
+      t("Your bag: ", PALETTE.muted),
       bold(formatNumber(summary.totalValue) + " Coins", PALETTE.gold),
       t(" (" + formatNumber(summary.totalCount) + " auras)", PALETTE.soft),
     ],
   });
 
-  // Bouton rapide : Sell Duplicates
+  // Bouton rapide : Sell Extra Copies
   setPlayerItem(playerId, CAT_SELL, "sell_duplicates", {
     image: "Chest",
     sortPriority: 980,
     canBuy: dupCount > 0,
     buyButtonText: dupCount > 0
       ? [icon("Gold Coin"), bold(" +" + formatCompact(dupValue), PALETTE.gold)]
-      : [t("No Duplicates", PALETTE.muted)],
-    customTitle: [icon("fa-solid fa-recycle", PALETTE.success), bold(" Sell All Duplicates", PALETTE.success)],
+      : [t("No Extras", PALETTE.muted)],
+    customTitle: [icon("fa-solid fa-recycle", PALETTE.success), bold(" Sell Extras", PALETTE.success)],
     description: dupCount > 0
       ? [
           t("Keeps ", PALETTE.soft),
-          bold("1 copy", PALETTE.text),
-          t(" of every aura in your bag.\n", PALETTE.soft),
+          bold("1 of each", PALETTE.text),
+          t(" aura in your bag.\n", PALETTE.soft),
           t("Selling: ", PALETTE.muted),
-          bold(formatNumber(dupCount) + " duplicates\n", PALETTE.text),
-          t("Payout: ", PALETTE.muted),
+          bold(formatNumber(dupCount) + " extra\n", PALETTE.text),
+          t("You get: ", PALETTE.muted),
           icon("Gold Coin"),
           bold(" " + formatNumber(dupValue) + " Coins", PALETTE.gold),
         ]
-      : [t("You have no duplicate auras to sell.", PALETTE.muted)],
+      : [t("You have no extra copies to sell.", PALETTE.muted)],
   });
 
   // Bouton rapide avec menu déroulant : Sell By Rarity ("Common", "Uncommon and under", ...)
@@ -323,12 +322,12 @@ export function renderSellShop(playerId) {
     buyButtonText: lowCount > 0
       ? [icon("Gold Coin"), bold(" Sell (+" + formatCompact(lowValue) + ")", PALETTE.gold)]
       : totalSellable > 0
-        ? "Sell Tier"
-        : [t("None Found", PALETTE.muted)],
+        ? "Sell"
+        : [t("Nothing to Sell", PALETTE.muted)],
     customTitle: [icon("fa-solid fa-trash-can", PALETTE.warn), bold(" Sell By Rarity", PALETTE.warn)],
     description: [
-      t("Pick max rarity to sell (keeps equipped).\n", PALETTE.soft),
-      t("Preset: ", PALETTE.muted),
+      t("Pick a rarity to sell (keeps the one you wear).\n", PALETTE.soft),
+      t("Picked: ", PALETTE.muted),
       bold(selectedTierOpt.label, selectedTierOpt.tier.color),
       lowCount > 0
         ? bold(" (" + formatNumber(lowCount) + " = +" + formatCompact(lowValue) + ")", PALETTE.gold)
@@ -352,7 +351,7 @@ export function renderSellShop(playerId) {
     const unit = getAuraSellValue(aura);
     const label = compactLabels
       ? `${aura.name} (x${qty})`
-      : `${aura.name} (x${qty} - ${formatCompact(unit)} ea)`;
+      : `${aura.name} (x${qty} - ${formatCompact(unit)})`;
     labelToName.set(label, aura.name);
     auraDropdown.push(label);
   }
@@ -370,28 +369,28 @@ export function renderSellShop(playerId) {
   const selectedLabel = selectedAura
     ? (compactLabels
       ? `${selectedAura.name} (x${selectedQty})`
-      : `${selectedAura.name} (x${selectedQty} - ${formatCompact(getAuraSellValue(selectedAura))} ea)`)
+      : `${selectedAura.name} (x${selectedQty} - ${formatCompact(getAuraSellValue(selectedAura))})`)
     : "None";
 
   setPlayerItem(playerId, CAT_SELL, "select_aura", {
     image: selectedAura ? selectedAura.block : "Compass",
     sortPriority: 940,
     canBuy: ownedAuras.length > 0,
-    customTitle: [icon("fa-solid fa-layer-group", PALETTE.brand), bold(" Select Any Aura", PALETTE.brand)],
+    customTitle: [icon("fa-solid fa-layer-group", PALETTE.brand), bold(" Pick an Aura", PALETTE.brand)],
     description: ownedAuras.length > 0
       ? [
-          t("Pick any aura from your inventory (" + ownedAuras.length + " types).\n", PALETTE.soft),
-          t("Selected: ", PALETTE.muted),
+          t("Pick any aura from your bag (" + ownedAuras.length + " kinds).\n", PALETTE.soft),
+          t("Picked: ", PALETTE.muted),
           bold(selectedAura ? selectedAura.name : "None", selectedAura ? selectedAura.nameColor : PALETTE.muted),
         ]
-      : [t("Your inventory has no auras yet. Click to roll!", PALETTE.muted)],
+      : [t("Your bag is empty. Click to roll!", PALETTE.muted)],
     userInput: {
       type: "dropdown",
       dropdownOptions: auraDropdown,
       initialValue: selectedLabel,
       autoSubmit: false,
     },
-    buyButtonText: "Select",
+    buyButtonText: "Pick",
   });
 
   const qtyOptions = buildQuantityOptions(selectedQty);
@@ -400,19 +399,19 @@ export function renderSellShop(playerId) {
     image: "Gold Coin",
     sortPriority: 920,
     canBuy: Boolean(selectedAura && selectedQty > 0),
-    customTitle: [icon("Gold Coin"), bold(" Sell Selected Aura", PALETTE.gold)],
+    customTitle: [icon("Gold Coin"), bold(" Sell Picked Aura", PALETTE.gold)],
     description: selectedAura && selectedQty > 0
       ? [
           icon(selectedAura.block),
           t(" ", PALETTE.text),
           bold(selectedAura.name, selectedAura.nameColor),
-          t("  (x" + formatNumber(selectedQty) + " owned)\n", PALETTE.soft),
-          t("Unit Value: ", PALETTE.muted),
+          t(" (x" + formatNumber(selectedQty) + " in bag)\n", PALETTE.soft),
+          t("1 = ", PALETTE.muted),
           bold(formatNumber(unitSelected) + " Coins\n", PALETTE.gold),
-          t("All Copies: ", PALETTE.muted),
+          t("All = ", PALETTE.muted),
           bold(formatNumber(unitSelected * selectedQty) + " Coins", PALETTE.gold),
         ]
-      : [t("Select an aura first to sell it.", PALETTE.muted)],
+      : [t("Pick an aura first.", PALETTE.muted)],
     userInput: {
       type: "dropdown",
       dropdownOptions: qtyOptions,
@@ -449,9 +448,9 @@ export function renderSellShop(playerId) {
         icon("Gold Coin"),
         t(" ", PALETTE.text),
         bold(formatNumber(unit) + " Coins", PALETTE.gold),
-        t(" each  |  Total: ", PALETTE.muted),
+        t(" each | All: ", PALETTE.muted),
         bold(formatCompact(unit * qty) + "\n", PALETTE.gold),
-        t(isEquipped ? "Currently equipped" : "Shape: " + formatShapeName(aura.shape), isEquipped ? PALETTE.success : PALETTE.muted),
+        t(isEquipped ? "Wearing now" : "Style: " + formatShapeName(aura.shape), isEquipped ? PALETTE.success : PALETTE.muted),
       ],
       userInput: {
         type: "dropdown",
@@ -489,10 +488,10 @@ export function renderMarketInfoOnly(playerId) {
     sortPriority: 1000,
     canBuy: false,
     buyButtonText: [icon("fa-solid fa-hourglass", PALETTE.market), t(" " + formatDuration(secsLeft), PALETTE.text)],
-    customTitle: [icon("fa-solid fa-store", PALETTE.market), bold(" Rotation #" + rot, PALETTE.market)],
+    customTitle: [icon("fa-solid fa-store", PALETTE.market), bold(" Market Shop #" + rot, PALETTE.market)],
     description: [
-      t("6 completely random auras — any rarity can appear!\n", PALETTE.soft),
-      t("Next restock in ", PALETTE.muted),
+      t("6 random auras! Any rarity can show up.\n", PALETTE.soft),
+      t("New auras in ", PALETTE.muted),
       bold(formatDuration(secsLeft) + "\n", PALETTE.market),
       progressBar(frac, PALETTE.marketStrong, PALETTE.brand),
     ],
@@ -531,12 +530,12 @@ export function renderMarketShop(playerId) {
       description: [
         ...tag(tier.label.toUpperCase(), tier.color),
         t("  " + formatChance(aura.chance) + "\n", PALETTE.soft),
-        t("Shape: ", PALETTE.muted),
+        t("Style: ", PALETTE.muted),
         t(formatShapeName(aura.shape) + "\n", PALETTE.text),
         icon("Gold Coin"),
-        t(" Price: ", PALETTE.muted),
+        t(" Cost: ", PALETTE.muted),
         bold(formatNumber(price) + " Coins\n", canAfford ? PALETTE.gold : PALETTE.error),
-        t("Sell Value: " + formatCompact(sellBack) + "  |  Owned: " + formatNumber(owned), PALETTE.muted),
+        t("Sells for: " + formatCompact(sellBack) + " | You have: " + formatNumber(owned), PALETTE.muted),
       ],
       buyButtonText: canAfford
         ? [icon("fa-solid fa-cart-shopping", PALETTE.text), bold(" Buy " + formatCompact(price), PALETTE.gold)]
@@ -589,16 +588,16 @@ export function renderOptionsShop(playerId) {
     sortPriority: 1000,
     canBuy: false,
     buyButtonText: pct + "%",
-    customTitle: [icon("fa-solid fa-trophy", PALETTE.gold), bold(" Collection & Stats", PALETTE.brand)],
+    customTitle: [icon("fa-solid fa-trophy", PALETTE.gold), bold(" Your Stats", PALETTE.brand)],
     description: [
-      t("Discovered: ", PALETTE.muted),
+      t("Found: ", PALETTE.muted),
       bold(stats.discoveredCount + " / " + stats.totalAuras + " (" + pct + "%)\n", PALETTE.text),
       progressBar(stats.discoveredCount / Math.max(1, stats.totalAuras), PALETTE.brandStrong, PALETTE.goldStrong),
-      t("\nTotal Rolls: ", PALETTE.muted),
+      t("\nRolls: ", PALETTE.muted),
       bold(formatNumber(stats.totalRolls) + "\n", PALETTE.text),
-      t("Lifetime Coins: ", PALETTE.muted),
+      t("Total Coins: ", PALETTE.muted),
       bold(formatCompact(stats.totalEarned) + "\n", PALETTE.gold),
-      t("Best Ever: ", PALETTE.muted),
+      t("Best Aura: ", PALETTE.muted),
       stats.bestEver
         ? bold(stats.bestEver.name + " (" + formatChanceShort(stats.bestEver.chance) + ")", stats.bestEver.nameColor)
         : t("None yet", PALETTE.muted),
@@ -616,9 +615,9 @@ export function renderOptionsShop(playerId) {
     isSelected: stats.autoRoll,
     customTitle: [icon("fa-solid fa-arrows-rotate", stats.autoRoll ? PALETTE.success : PALETTE.soft), bold(" Auto-Roll", PALETTE.text)],
     description: [
-      t("Automatically rolls auras while AFK (1 roll / 1.5s).\n", PALETTE.soft),
-      t("Status: ", PALETTE.muted),
-      bold(stats.autoRoll ? "ENABLED" : "DISABLED", stats.autoRoll ? PALETTE.success : PALETTE.muted),
+      t("Rolls for you every 1.5s (or press F).\n", PALETTE.soft),
+      t("Now: ", PALETTE.muted),
+      bold(stats.autoRoll ? "ON" : "OFF", stats.autoRoll ? PALETTE.success : PALETTE.muted),
     ],
     buyButtonText: stats.autoRoll ? "Turn Off" : "Turn On",
   });
@@ -629,11 +628,11 @@ export function renderOptionsShop(playerId) {
     sortPriority: 900,
     canBuy: true,
     isSelected: stats.meshFx,
-    customTitle: [icon("fa-solid fa-cube", stats.meshFx ? PALETTE.brand : PALETTE.muted), bold(" 3D Ornaments & Rings", PALETTE.text)],
+    customTitle: [icon("fa-solid fa-cube", stats.meshFx ? PALETTE.brand : PALETTE.muted), bold(" 3D Effects", PALETTE.text)],
     description: [
-      t("Show floating head blocks (Epic+) and persistent particle rings (Legendary+).\n", PALETTE.soft),
-      t("Status: ", PALETTE.muted),
-      bold(stats.meshFx ? "ENABLED" : "DISABLED", stats.meshFx ? PALETTE.success : PALETTE.muted),
+      t("Floating block (Epic+) and glowing rings (Legendary+).\n", PALETTE.soft),
+      t("Now: ", PALETTE.muted),
+      bold(stats.meshFx ? "ON" : "OFF", stats.meshFx ? PALETTE.success : PALETTE.muted),
     ],
     buyButtonText: stats.meshFx ? "Turn Off" : "Turn On",
   });
@@ -643,11 +642,11 @@ export function renderOptionsShop(playerId) {
     image: equipped ? equipped.block : "Glass",
     sortPriority: 880,
     canBuy: Boolean(equipped),
-    customTitle: [icon("fa-solid fa-ban", PALETTE.warn), bold(" Unequip Aura", PALETTE.warn)],
+    customTitle: [icon("fa-solid fa-ban", PALETTE.warn), bold(" Take Off Aura", PALETTE.warn)],
     description: equipped
-      ? [t("Currently wearing: ", PALETTE.muted), bold(equipped.name, equipped.nameColor)]
-      : [t("No aura is currently equipped.", PALETTE.muted)],
-    buyButtonText: equipped ? "Unequip" : "None",
+      ? [t("Wearing: ", PALETTE.muted), bold(equipped.name, equipped.nameColor)]
+      : [t("You are not wearing an aura.", PALETTE.muted)],
+    buyButtonText: equipped ? "Take Off" : "None",
   });
 
   // Musique d'ambiance
@@ -657,10 +656,10 @@ export function renderOptionsShop(playerId) {
     image: "Choir Bell",
     sortPriority: 850,
     canBuy: true,
-    customTitle: [icon("fa-solid fa-music", PALETTE.market), bold(" Ambient Music", PALETTE.text)],
+    customTitle: [icon("fa-solid fa-music", PALETTE.market), bold(" Music", PALETTE.text)],
     description: [
-      t("Choose a calm soundtrack (loops automatically).\n", PALETTE.soft),
-      t("Playing: ", PALETTE.muted),
+      t("Pick a song (plays on repeat).\n", PALETTE.soft),
+      t("Now: ", PALETTE.muted),
       bold(currentTrack.label, PALETTE.market),
     ],
     userInput: {
@@ -669,7 +668,7 @@ export function renderOptionsShop(playerId) {
       initialValue: currentTrack.label,
       autoSubmit: false,
     },
-    buyButtonText: "Set",
+    buyButtonText: "Play",
   });
 }
 
@@ -680,13 +679,13 @@ export function renderOptionsShop(playerId) {
 function executeSellAura(playerId, auraName, rawQtyInput) {
   const aura = getAuraByName(auraName);
   if (!aura) {
-    sendShopBanner(playerId, [icon("fa-solid fa-circle-xmark", PALETTE.error), t(" Unknown aura.", PALETTE.error)]);
+    sendShopBanner(playerId, [icon("fa-solid fa-circle-xmark", PALETTE.error), t(" Aura not found.", PALETTE.error)]);
     return;
   }
   const summary = inv.scanPlayerAuras(playerId, false);
   const available = summary.counts[aura.name] || 0;
   if (available <= 0) {
-    sendShopBanner(playerId, [icon("fa-solid fa-triangle-exclamation", PALETTE.warn), t(" You no longer have " + aura.name + ".", PALETTE.warn)]);
+    sendShopBanner(playerId, [icon("fa-solid fa-triangle-exclamation", PALETTE.warn), t(" You don't have " + aura.name + " anymore.", PALETTE.warn)]);
     renderSellShop(playerId);
     return;
   }
@@ -696,7 +695,7 @@ function executeSellAura(playerId, auraName, rawQtyInput) {
 
   const removed = inv.removeExactAuraAmount(playerId, aura.name, wanted);
   if (removed <= 0) {
-    sendShopBanner(playerId, [icon("fa-solid fa-circle-xmark", PALETTE.error), t(" Could not remove item.", PALETTE.error)]);
+    sendShopBanner(playerId, [icon("fa-solid fa-circle-xmark", PALETTE.error), t(" Could not sell that aura. Try again.", PALETTE.error)]);
     renderSellShop(playerId);
     return;
   }
@@ -722,7 +721,7 @@ function handleSellAction(playerId, itemKey, userInput) {
   if (itemKey === "sell_duplicates") {
     const res = inv.removeDuplicateAuras(playerId);
     if (res.soldCount <= 0) {
-      sendShopBanner(playerId, [icon("fa-solid fa-circle-info", PALETTE.soft), t(" No duplicate auras to sell.", PALETTE.soft)]);
+      sendShopBanner(playerId, [icon("fa-solid fa-circle-info", PALETTE.soft), t(" No extra copies to sell.", PALETTE.soft)]);
       renderSellShop(playerId);
       return;
     }
@@ -732,7 +731,7 @@ function handleSellAction(playerId, itemKey, userInput) {
       icon("Gold Coin"),
       bold(" +" + formatNumber(res.totalEarned) + " Coins", PALETTE.gold),
       sep(),
-      t("Sold " + formatNumber(res.soldCount) + " duplicates (" + res.soldTypes + " types)", PALETTE.soft),
+      t("Sold " + formatNumber(res.soldCount) + " extra auras", PALETTE.soft),
     ]);
     renderSellShop(playerId);
     renderMarketShop(playerId);
@@ -780,7 +779,7 @@ function handleSellAction(playerId, itemKey, userInput) {
     store.setSellSelection(playerId, aura.name);
     sendShopBanner(playerId, [
       icon(aura.block),
-      t(" Selected: ", PALETTE.soft),
+      t(" Picked: ", PALETTE.soft),
       bold(aura.name, aura.nameColor),
       t(" (" + formatNumber(getAuraSellValue(aura)) + " Coins each)", PALETTE.gold),
     ]);
@@ -813,7 +812,7 @@ function handleMarketPurchase(playerId, itemKey, boughtItem) {
 
   if (!aura) {
     if (deductedCost > 0) store.addPlayerMoney(playerId, deductedCost, false);
-    sendShopBanner(playerId, [icon("fa-solid fa-triangle-exclamation", PALETTE.warn), t(" Stock just rotated! Try again.", PALETTE.warn)]);
+    sendShopBanner(playerId, [icon("fa-solid fa-triangle-exclamation", PALETTE.warn), t(" Shop just changed! Try again.", PALETTE.warn)]);
     renderMarketShop(playerId);
     return;
   }
@@ -823,7 +822,7 @@ function handleMarketPurchase(playerId, itemKey, boughtItem) {
   // Si la rotation a changé entre l'affichage et le clic avec un autre prix
   if (usedNativeCurrency && deductedCost !== price) {
     store.addPlayerMoney(playerId, deductedCost, false);
-    sendShopBanner(playerId, [icon("fa-solid fa-arrows-rotate", PALETTE.market), t(" Market just restocked! Check the new prices.", PALETTE.market)]);
+    sendShopBanner(playerId, [icon("fa-solid fa-arrows-rotate", PALETTE.market), t(" New auras just arrived! Check the new prices.", PALETTE.market)]);
     renderMarketShop(playerId);
     return;
   }
@@ -848,7 +847,7 @@ function handleMarketPurchase(playerId, itemKey, boughtItem) {
     if (usedNativeCurrency) store.addPlayerMoney(playerId, deductedCost, false);
     sendShopBanner(playerId, [
       icon("fa-solid fa-triangle-exclamation", PALETTE.warn),
-      t(" Inventory full! Could not drop aura" + (usedNativeCurrency ? " (refunded)." : "."), PALETTE.warn),
+      t(" Bag full! Could not drop aura" + (usedNativeCurrency ? " (Coins returned)." : "."), PALETTE.warn),
     ]);
     playSound(playerId, "beep", 0.5, 0.7);
     renderMarketShop(playerId);
@@ -868,11 +867,11 @@ function handleMarketPurchase(playerId, itemKey, boughtItem) {
   playSound(playerId, "cashRegister", 0.7, 1.05);
   sendShopBanner(playerId, [
     icon(aura.block),
-    t(" Purchased ", PALETTE.success),
+    t(" Bought ", PALETTE.success),
     bold(aura.name, aura.nameColor),
     t(" (" + formatChanceShort(aura.chance) + ")", PALETTE.soft),
     isNew ? bold("  NEW!", PALETTE.gold) : t("", PALETTE.text),
-    delivery.dropped > 0 ? t(" [Dropped on ground]", PALETTE.warn) : t("", PALETTE.text),
+    delivery.dropped > 0 ? t(" [On ground]", PALETTE.warn) : t("", PALETTE.text),
     sep(),
     icon("Gold Coin"),
     t(" -" + formatNumber(price), PALETTE.gold),
@@ -904,7 +903,7 @@ function handleOptionsAction(playerId, itemKey, userInput) {
     if (hooks.onAuraVisualsRefresh) hooks.onAuraVisualsRefresh(playerId);
     sendShopBanner(playerId, [
       icon("fa-solid fa-cube", next ? PALETTE.success : PALETTE.muted),
-      t(" 3D Ornaments: ", PALETTE.soft),
+      t(" 3D Effects: ", PALETTE.soft),
       bold(next ? "ON" : "OFF", next ? PALETTE.success : PALETTE.muted),
     ]);
     renderOptionsShop(playerId);

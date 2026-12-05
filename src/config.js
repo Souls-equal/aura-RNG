@@ -123,7 +123,7 @@ export const DEFAULT_NPCS = {
   sell: {
     id: "sell",
     name: "Aura Broker",
-    subtitle: "Sell your auras for Coins",
+    subtitle: "Sell auras for Coins",
     promptLabel: "Sell Auras",
     promptIcon: "Gold Coin",
     promptColor: "#FDE047",
@@ -137,16 +137,16 @@ export const DEFAULT_NPCS = {
     ringColor: [250, 204, 21],
     voice: "lively",
     dialogueLines: [
-      "Welcome! Ready to trade your spare auras for [[Gold Coin]] Coins?",
-      "Every aura has a fair value based on its rarity. Take a look!",
-      "Tip: use Sell Duplicates to clean up your bag in one click.",
+      "Hi! Want to sell extra auras for [[Gold Coin]] Coins?",
+      "Rarer auras give you more Coins!",
+      "Tip: Use Sell Extras to keep 1 of each aura.",
     ],
   },
   market: {
     id: "market",
     name: "Aura Merchant",
-    subtitle: "6 random auras each rotation",
-    promptLabel: "Open Aura Market",
+    subtitle: "6 random auras",
+    promptLabel: "Open Market",
     promptIcon: "Astral Shard",
     promptColor: "#C4B5FD",
     skin: "portal_mage",
@@ -159,9 +159,9 @@ export const DEFAULT_NPCS = {
     ringColor: [167, 139, 250],
     voice: "posh",
     dialogueLines: [
-      "Six completely random auras, freshly stocked. Even the rarest can appear!",
-      "Check back before the timer runs out — my stock shifts every rotation.",
-      "Looking for something legendary? Spend your [[Gold Coin]] wisely!",
+      "I sell 6 random auras! Even super rare ones can show up.",
+      "Come back when the timer ends for 6 new auras!",
+      "Spend your [[Gold Coin]] Coins on cool auras here!",
     ],
   },
 };
