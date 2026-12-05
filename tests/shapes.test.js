@@ -53,6 +53,8 @@ test("Les 36 formes d'auras émettent des particules valides sur toutes les sous
         assert.ok(fx.pos1.every(Number.isFinite), `pos1 NaN sur ${shape}`);
         assert.ok(fx.pos2.every(Number.isFinite), `pos2 NaN sur ${shape}`);
         assert.ok(fx.minSize > 0 && fx.maxSize >= fx.minSize, `Taille invalide sur ${shape}`);
+        assert.ok(fx.minLifeTime > 0 && fx.maxLifeTime >= fx.minLifeTime, `Durée de vie invalide sur ${shape}`);
+        assert.ok(fx.maxLifeTime <= 0.7, `Durée de vie trop longue sur ${shape} (${aura.name}): ${fx.maxLifeTime}`);
         assert.ok(fx.blendMode >= 0 && fx.blendMode <= 4, `blendMode invalide sur ${shape}: ${fx.blendMode}`);
         assert.ok(Number.isFinite(fx.manualEmitCount) && fx.manualEmitCount >= 1);
         assert.ok(Array.isArray(fx.colorGradients) && fx.colorGradients.length >= 2);

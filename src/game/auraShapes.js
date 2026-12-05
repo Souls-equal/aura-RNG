@@ -74,7 +74,7 @@ function hideDistFor(chance) {
 /** Palette d'émission dynamique (pour effets organiques/fluides). */
 function emitPoint(ctx, x, y, z, opts = {}) {
   const jitter = opts.jitter ?? 0.04;
-  const life = opts.life ?? 0.42;
+  const life = Math.max(0.08, (opts.life ?? 0.42) * (ctx.lifeScale || 1));
   const size = (opts.size ?? 0.24) * ctx.sizeScale;
   const speed = opts.speed ?? 0.35;
   const dir1 = opts.dir1 || [-0.15, 0.55, -0.15];
@@ -112,7 +112,7 @@ function emitPoint(ctx, x, y, z, opts = {}) {
 /** Émission nette façon Bloxd-Particle-studio (`pos1 === pos2`, quasi-stationnaire)
  *  pour tracer des sceaux, étoiles, épées, spirographes et polyèdres impeccables. */
 function emitCrisp(ctx, x, y, z, opts = {}) {
-  const life = (opts.life ?? 0.46) * (ctx.lifeScale || 1);
+  const life = Math.max(0.09, (opts.life ?? 0.46) * (ctx.lifeScale || 1));
   const size = (opts.size ?? 0.19) * ctx.sizeScale;
   const driftY = opts.driftY ?? 0.02;
   const texture = opts.texture || ctx.aura.particle;
@@ -1611,12 +1611,14 @@ export function renderAuraFrame(playerId, aura, timeSec, onlineCount = 1) {
   if (!Array.isArray(pos) || pos.length < 3) return;
 
   const s = getAuraScale(aura);
-  // Particules nettement plus épaisses et persistantes sur les auras géantes pour
-  // garder des tracés pleins, lumineux et ultra-imposants de loin.
+  // Particules épaisses sur les auras géantes, mais durée de vie courte pour
+  // un rendu net, fluide et sans longue traînée quand le joueur se déplace.
   const excess = Math.max(0, s - AURA_FX_CONFIG.minRarityScale);
   const sizeScale = Math.min(4.2, 0.82 + Math.pow(excess, 1.08) * 0.56);
-  const lifeScale = 1.0 + Math.min(0.65, Math.max(0, s - 1.2) * 0.14);
-  const density = onlineCount > AURA_FX_CONFIG.crowdedLobbyThreshold
+  const crowded = onlineCount > AURA_FX_CONFIG.crowdedLobbyThreshold;
+  const baseLife = (AURA_FX_CONFIG.particleLifeScale || 0.38) + Math.min(0.12, Math.max(0, s - 1.5) * 0.025);
+  const lifeScale = crowded ? baseLife * 1.35 : baseLife;
+  const density = crowded
     ? Math.max(0.5, AURA_FX_CONFIG.crowdedLobbyThreshold / onlineCount)
     : 1.0;
 
@@ -1771,11 +1773,11 @@ export function syncPlayerAuraMeshes(playerId, aura, meshEnabled) {
   if (tier.emitterRing) {
     try {
       const diameter = Math.round(Math.min(12.5, Math.max(2.6, 2.02 * s)) * 100) / 100;
-      const emitRate = aura.chance >= 20_000_000 ? 44
-        : aura.chance >= 2_500_000 ? 36
-          : aura.chance >= 500_000 ? 30
-            : aura.chance >= 25_000 ? 22
-              : 16;
+      const emitRate = aura.chance >= 20_000_000 ? 64
+        : aura.chance >= 2_500_000 ? 52
+          : aura.chance >= 500_000 ? 42
+            : aura.chance >= 25_000 ? 32
+              : 24;
       const emitterId = attachFollowingRingEmitter(
         playerId,
         {
@@ -1785,8 +1787,8 @@ export function syncPlayerAuraMeshes(playerId, aura, meshEnabled) {
           depth: diameter,
           height: 0.22,
           emitRate,
-          minLifeTime: 0.75,
-          maxLifeTime: 1.45,
+          minLifeTime: 0.36,
+          maxLifeTime: 0.68,
           minEmitPower: 0.45,
           maxEmitPower: 1.15 + Math.min(0.9, (s - 1.5) * 0.18),
           minSize: Math.round(Math.min(0.5, 0.16 + Math.max(0, s - 1.0) * 0.065) * 100) / 100,
@@ -1815,7 +1817,7 @@ export function syncPlayerAuraMeshes(playerId, aura, meshEnabled) {
   if (aura.chance >= 100_000) {
     try {
       const crownDiameter = Math.round(Math.min(7.4, 1.18 * s) * 100) / 100;
-      const crownRate = aura.chance >= 20_000_000 ? 30 : aura.chance >= 2_500_000 ? 24 : 18;
+      const crownRate = aura.chance >= 20_000_000 ? 44 : aura.chance >= 2_500_000 ? 34 : 26;
       const crownOffsetY = Math.round((3.4 + Math.min(2.2, Math.max(0, s - 3.5) * 0.72)) * 100) / 100;
       const crownId = attachFollowingRingEmitter(
         playerId,
@@ -1826,8 +1828,8 @@ export function syncPlayerAuraMeshes(playerId, aura, meshEnabled) {
           depth: crownDiameter,
           height: 0.16,
           emitRate: crownRate,
-          minLifeTime: 0.58,
-          maxLifeTime: 1.05,
+          minLifeTime: 0.28,
+          maxLifeTime: 0.5,
           minEmitPower: 0.2,
           maxEmitPower: 0.55,
           minSize: Math.round(Math.min(0.42, 0.2 + Math.max(0, s - 3.0) * 0.06) * 100) / 100,
@@ -1856,7 +1858,7 @@ export function syncPlayerAuraMeshes(playerId, aura, meshEnabled) {
   if (aura.chance >= 2_500_000) {
     try {
       const zenithDiameter = Math.round(Math.min(5.2, 0.82 * s) * 100) / 100;
-      const zenithRate = aura.chance >= 20_000_000 ? 24 : 18;
+      const zenithRate = aura.chance >= 20_000_000 ? 36 : 26;
       const zenithOffsetY = Math.round((6.6 + Math.max(0, s - 5.0) * 1.8) * 100) / 100;
       const zenithId = attachFollowingRingEmitter(
         playerId,
@@ -1867,8 +1869,8 @@ export function syncPlayerAuraMeshes(playerId, aura, meshEnabled) {
           depth: zenithDiameter,
           height: 0.14,
           emitRate: zenithRate,
-          minLifeTime: 0.6,
-          maxLifeTime: 1.15,
+          minLifeTime: 0.3,
+          maxLifeTime: 0.54,
           minEmitPower: 0.25,
           maxEmitPower: 0.7,
           minSize: 0.28,

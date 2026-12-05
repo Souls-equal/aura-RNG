@@ -100,8 +100,12 @@ export const MAX_DIRECT_SELL_TILES = 24;
  *  La taille visuelle d'une aura est strictement automatique et proportionnelle
  *  à sa rareté (les joueurs ne peuvent plus la modifier manuellement). */
 export const AURA_FX_CONFIG = {
-  /** Cadence d'émission des formes 3D (tous les 3 ticks ≈ 6.6 Hz). */
-  emitEveryTicks: 3,
+  /** Cadence d'émission des formes 3D (chaque tick = 50 ms / 20 Hz, vs 3 ticks avant). */
+  emitEveryTicks: 1,
+  /** Cadence adoucie quand le lobby est très peuplé (tous les 2 ticks = 100 ms / 10 Hz). */
+  crowdedEmitEveryTicks: 2,
+  /** Multiplicateur de durée de vie des particules d'auras (plus court = suit le joueur sans traînée). */
+  particleLifeScale: 0.38,
   /** Bornes automatiques de taille selon la rareté (`1/2` -> `1/100,000,000`). */
   minRarityScale: 0.7,
   maxRarityScale: 6.2,
