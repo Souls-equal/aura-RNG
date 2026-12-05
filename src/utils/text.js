@@ -12,7 +12,7 @@
  *     le moteur rejette `{ icon }` dans `nameTagInfo`).
  */
 
-import { GAME_TITLE, PALETTE } from "../config.js";
+import { PALETTE } from "../config.js";
 import { clamp } from "./format.js";
 import { getOnlinePlayers, hasApi } from "./safe.js";
 
@@ -324,19 +324,18 @@ export function sanitizeNameTag(raw) {
 // MESSAGES CHAT
 // =========================================================================
 
-/** Préfixe officiel des messages chat `[Aura RNG]`. */
+/** Préfixe léger des messages chat (icône seule, sans texte "Aura RNG |"). */
 export function prefix(iconName = "fa-solid fa-sparkle", iconColor = PALETTE.brand) {
-  return [
-    icon(iconName, iconColor),
-    " ",
-    bold(GAME_TITLE, PALETTE.brand),
-    t(" | ", PALETTE.divider),
-  ];
+  return iconName ? [icon(iconName, iconColor), " "] : [];
 }
 
-/** Construit un message chat préfixé propre. */
+/** Construit un message chat propre (évite de doubler l'icône si le message en a déjà une). */
 export function chatLine(parts, iconName = "fa-solid fa-sparkle", iconColor = PALETTE.brand) {
-  return prefix(iconName, iconColor).concat(normalizeParts(parts));
+  const normalized = normalizeParts(parts);
+  if (normalized.length > 0 && normalized[0] && typeof normalized[0] === "object" && "icon" in normalized[0]) {
+    return normalized;
+  }
+  return prefix(iconName, iconColor).concat(normalized);
 }
 
 export function sendChat(playerId, parts) {

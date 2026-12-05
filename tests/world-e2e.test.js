@@ -321,6 +321,12 @@ test("E2E : roll, protection anti-placement de bloc aura, préfixe chat, événe
   assert.ok(lobbyDb.get("eventTimer") > 0);
   assert.ok(String(lobbyDb.get("aura_npc_sell_pos")).startsWith("12,4,-8"));
 
+  // Aucun message chat ni broadcast ne doit être préfixé par "Aura RNG |"
+  for (const payload of [...h.messages.map((m) => m.msg), ...h.broadcasts]) {
+    const plain = extractText(payload).join("");
+    assert.ok(!plain.includes("Aura RNG |"), `Préfixe "Aura RNG |" interdit dans le chat : ${plain}`);
+  }
+
   // Aucune erreur runtime sur toute la session
   assert.deepEqual(h.logs, []);
 });
