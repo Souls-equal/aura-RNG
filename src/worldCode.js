@@ -14,6 +14,8 @@
  *   AuraRNG.startEvent(nameOrNull)       -> lance un événement mondial
  *   AuraRNG.endEvent()                   -> termine l'événement actif
  *   AuraRNG.setNpcPos(key, pos, yaw)     -> place et sauvegarde un PNJ ("sell" | "market")
+ *   AuraRNG.getPodium()                  -> retourne le top 3 du serveur
+ *   AuraRNG.refreshPodium()              -> rafraîchit les statues du podium
  *   AuraRNG.getAuraCount()               -> retourne le nombre total d'auras (150)
  *   AuraRNG.getSellValue(auraName)       -> valeur de vente en Coins
  *   AuraRNG.getBuyValue(auraName)        -> prix d'achat au Market en Coins
@@ -34,6 +36,7 @@ import * as market from "./game/market.js";
 import * as music from "./game/music.js";
 import * as npcs from "./game/npcs.js";
 import * as inv from "./game/playerInventory.js";
+import * as podium from "./game/podium.js";
 import * as rolls from "./game/rolls.js";
 import * as shop from "./game/shop.js";
 import * as store from "./game/store.js";
@@ -43,6 +46,11 @@ shop.registerShopHooks({
   onPlayerUiRefresh: (playerId) => rolls.refreshPlayerUi(playerId),
   onAuraVisualsRefresh: (playerId) => rolls.refreshPlayerVisuals(playerId),
   onUnequipAura: (playerId, fromShop) => rolls.unequipAura(playerId, fromShop),
+});
+
+// Synchronise automatiquement le podium serveur à chaque aura obtenue/équipée
+store.registerAuraRecordedHook((playerId, aura) => {
+  podium.recordPlayerBestAura(playerId, aura);
 });
 
 // Valeurs de repli défensives en cas d'exception inattendue
@@ -62,6 +70,7 @@ function ensureBoot() {
   bootDone = true;
   events.loadEventState();
   market.initMarket(false);
+  podium.loadPodiumState();
   shop.ensureCategories();
 }
 
@@ -150,11 +159,16 @@ tick = () => {
     reportError("tickMarket", error);
   }
 
-  // 5. PNJ interactifs & anneaux ambiants
+  // 5. PNJ interactifs, podium par serveur & anneaux ambiants
   try {
     npcs.tickNpcs();
   } catch (error) {
     reportError("tickNpcs", error);
+  }
+  try {
+    podium.tickPodium();
+  } catch (error) {
+    reportError("tickPodium", error);
   }
 
   // 6. Auto-effacement des dialogues PNJ & bouclage musique ambiante
@@ -189,7 +203,15 @@ onPlayerJoin = (playerId) => {
     }
 
     const equipped = store.getEquippedAura(playerId);
-    if (equipped) store.markAuraDiscovered(playerId, equipped);
+    if (equipped) {
+      store.markAuraDiscovered(playerId, equipped);
+      store.recordBestAuraIfHigher(playerId, equipped);
+    }
+
+    const bestEver = store.getBestAuraEver(playerId);
+    if (bestEver) {
+      podium.recordPlayerBestAura(playerId, bestEver, { refreshSkin: true });
+    }
 
     rolls.refreshPlayerVisuals(playerId);
     shop.renderAllShopsForPlayer(playerId);
@@ -207,6 +229,7 @@ onPlayerLeave = (playerId) => {
     music.forgetPlayerMusic(playerId);
     hud.forgetPlayerHud(playerId);
     npcs.forgetPlayerNpc(playerId);
+    podium.forgetPlayerPodium(playerId);
     shop.forgetPlayerShop(playerId);
     rolls.forgetPlayerRolls(playerId);
     inv.forgetInventoryCache(playerId);
@@ -231,6 +254,7 @@ onInventoryUpdated = (playerId) => {
 onPlayerAltAction = (playerId, _x, _y, _z, _block, targetEId) => {
   try {
     if (npcs.handleNpcInteraction(playerId, targetEId)) return;
+    if (podium.handlePodiumInteraction(playerId, targetEId)) return;
   } catch (error) {
     reportError("onPlayerAltAction", error);
   }
@@ -239,6 +263,7 @@ onPlayerAltAction = (playerId, _x, _y, _z, _block, targetEId) => {
 onPlayerClick = (playerId, _wasAltClick, _x, _y, _z, _block, targetEId) => {
   try {
     if (npcs.handleNpcInteraction(playerId, targetEId)) return;
+    if (podium.handlePodiumInteraction(playerId, targetEId)) return;
 
     if (hasApi("isPlayerCrouching") && api.isPlayerCrouching(playerId)) {
       if (rolls.tryEquipHeldAura(playerId, false)) return;
@@ -327,6 +352,7 @@ onPlayerChat = (playerId, chatMessage, _channelName) => {
 onEntityDeleted = (entityId) => {
   try {
     npcs.handleDeletedEntity(entityId);
+    podium.handleDeletedEntity(entityId);
     auraShapes.handleDeletedEntity(entityId);
   } catch (error) {
     reportError("onEntityDeleted", error);
@@ -346,6 +372,7 @@ doPeriodicSave = () => {
   try {
     events.saveEventState();
     market.saveMarketState();
+    podium.savePodiumState();
     for (const playerId of getOnlinePlayers()) {
       store.flushPlayer(playerId);
     }
@@ -358,11 +385,13 @@ onClose = () => {
   try {
     events.saveEventState();
     market.saveMarketState();
+    podium.savePodiumState();
     for (const playerId of getOnlinePlayers()) {
       store.flushPlayer(playerId);
     }
     auraShapes.clearAllAuraMeshes();
     npcs.despawnAllNpcs();
+    podium.despawnAllPodiums();
   } catch (error) {
     reportError("onClose", error);
   }
@@ -389,6 +418,8 @@ globalThis.AuraRNG = {
   },
   endEvent: () => events.endEvent(refreshAllHuds),
   setNpcPos: (key, pos, yaw = 0) => npcs.setNpcPosition(key, pos, yaw),
+  getPodium: () => podium.getTopThree(),
+  refreshPodium: () => podium.refreshPodium(),
   getAuraCount: () => AURAS.length,
   getSellValue: (auraName) => getAuraSellValue(getAuraByName(auraName)),
   getBuyValue: (auraName) => getAuraBuyValue(getAuraByName(auraName)),

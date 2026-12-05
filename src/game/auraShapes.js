@@ -2052,3 +2052,73 @@ export function playNpcAmbientRing(pos, rgb, phase) {
     } catch (_) {}
   }
 }
+
+/** Effet ambiant léger sur une statue du podium (anneau médaille + étincelle de l'aura). */
+export function playPodiumAmbientFx(pos, medalRgb, aura, phase) {
+  if (!Array.isArray(pos) || pos.length < 3 || !hasApi("playParticleEffect")) return;
+  const [x, y, z] = pos;
+  const r = 0.72;
+  const medalLight = [
+    Math.min(255, medalRgb[0] + 45),
+    Math.min(255, medalRgb[1] + 45),
+    Math.min(255, medalRgb[2] + 45),
+  ];
+  const medalGrad = [
+    { timeFraction: 0, minColor: rgba(medalRgb, 0.85), maxColor: rgba(medalLight, 0.92) },
+    { timeFraction: 1, minColor: rgba(medalRgb, 0), maxColor: rgba(medalLight, 0) },
+  ];
+  for (let i = 0; i < 3; i++) {
+    const a = phase + (i * TAU) / 3;
+    try {
+      api.playParticleEffect({
+        pos1: [x + Math.cos(a) * r - 0.02, y + 0.08, z + Math.sin(a) * r - 0.02],
+        pos2: [x + Math.cos(a) * r + 0.02, y + 0.12, z + Math.sin(a) * r + 0.02],
+        dir1: [-0.06, 0.35, -0.06],
+        dir2: [0.06, 0.65, 0.06],
+        texture: "glint",
+        minLifeTime: 0.35,
+        maxLifeTime: 0.58,
+        minEmitPower: 0.3,
+        maxEmitPower: 0.5,
+        minSize: 0.13,
+        maxSize: 0.19,
+        manualEmitCount: 1,
+        gravity: [0, 0.45, 0],
+        colorGradients: medalGrad,
+        velocityGradients: [{ timeFraction: 0, factor: 1, factor2: 1 }],
+        blendMode: 2,
+        hideDist: 42,
+      });
+    } catch (_) {}
+  }
+
+  if (!aura) return;
+  const c1 = aura.color1 || medalRgb;
+  const c2 = aura.color2 || c1;
+  const auraTex = aura.accentParticle || aura.particle || "glint";
+  const aOrb = -phase * 1.4;
+  try {
+    api.playParticleEffect({
+      pos1: [x + Math.cos(aOrb) * 0.52 - 0.04, y + 1.15, z + Math.sin(aOrb) * 0.52 - 0.04],
+      pos2: [x + Math.cos(aOrb) * 0.52 + 0.04, y + 1.55, z + Math.sin(aOrb) * 0.52 + 0.04],
+      dir1: [-0.1, 0.45, -0.1],
+      dir2: [0.1, 0.85, 0.1],
+      texture: auraTex,
+      minLifeTime: 0.32,
+      maxLifeTime: 0.55,
+      minEmitPower: 0.35,
+      maxEmitPower: 0.65,
+      minSize: 0.16,
+      maxSize: 0.26,
+      manualEmitCount: 2,
+      gravity: [0, 0.4, 0],
+      colorGradients: [
+        { timeFraction: 0, minColor: rgba(c1, 0.9), maxColor: rgba(c2, 0.95) },
+        { timeFraction: 1, minColor: rgba(c2, 0), maxColor: rgba(c1, 0) },
+      ],
+      velocityGradients: [{ timeFraction: 0, factor: 1, factor2: 1 }],
+      blendMode: 2,
+      hideDist: 48,
+    });
+  } catch (_) {}
+}

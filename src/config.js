@@ -182,6 +182,47 @@ export const NPC_CONFIG = {
   dbPrefix: "aura_npc_",
 };
 
+/** Podium 3D par serveur : Top 3 des auras les plus rares obtenues.
+ *  Ordonné du plus haut au plus bas (Gold > Silver > Bronze). */
+export const PODIUM_CONFIG = {
+  dbPrefix: "aura_podium_",
+  /** Orientation par défaut (rad, `Math.PI` fait face vers `-Z`). Modifiable via `/aura podium turn`. */
+  defaultYaw: Math.PI,
+  /** Fréquence de vérification d'existence/chunk des statues (ticks). */
+  ensureIntervalTicks: 20,
+  /** Fréquence de l'effet ambiant discret autour des statues occupées (ticks). */
+  ringIntervalTicks: 10,
+  slots: [
+    {
+      position: [1123, 1016, 1087],
+      rank: "1st",
+      label: "GOLD",
+      color: "#FDE047",
+      borderColor: "#FACC15",
+      ringColor: [250, 204, 21],
+      headBlockSize: 0.46,
+    },
+    {
+      position: [1121, 1015, 1087],
+      rank: "2nd",
+      label: "SILVER",
+      color: "#E2E8F0",
+      borderColor: "#CBD5E1",
+      ringColor: [203, 213, 225],
+      headBlockSize: 0.4,
+    },
+    {
+      position: [1125, 1014, 1087],
+      rank: "3rd",
+      label: "BRONZE",
+      color: "#FDBA74",
+      borderColor: "#D97706",
+      ringColor: [217, 119, 6],
+      headBlockSize: 0.36,
+    },
+  ],
+};
+
 /** Pistes musicales officielles proposées dans le menu Options (durées issues de
  *  `SOUNDS_AND_MUSIC.md` pour le bouclage automatique via `src/game/music.js`). */
 export const MUSIC_TRACKS = [
