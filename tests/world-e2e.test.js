@@ -219,12 +219,24 @@ test("E2E : Aura Market — 6 auras aléatoires, pas de double-débit, rembourse
   assert.equal(res.rejectedByEngine, false);
   assert.equal(h.api.getCurrencyAmount("p1", "money"), 100, "Zéro double-déduction avec la Currency API");
 
-  // Remplit les 46 slots avec de la pierre, donne assez d'argent, achète -> DOIT rembourser !
+  // Remplit les 46 slots avec de la pierre, donne assez d'argent, achète -> DOIT dropper au sol !
   for (let i = 0; i < 46; i++) h.api.setItemSlot("p1", i, "Stone", 1, {});
   h.context.playerCommand("p1", `/aura money ${expectedPrice}`);
-  const beforeFull = h.api.getCurrencyAmount("p1", "money");
+  const dropsBefore = h.itemDrops.length;
   h.buyShopItem("p1", "market", "market_slot_0");
-  assert.equal(h.api.getCurrencyAmount("p1", "money"), beforeFull, "Doit rembourser si inventaire plein");
+  assert.equal(h.api.getCurrencyAmount("p1", "money"), 100, "Achat validé quand l'aura est droppée au sol");
+  assert.equal(h.itemDrops.length, dropsBefore + 1, "L'aura achetée doit être droppée au sol");
+  assert.equal(h.itemDrops[dropsBefore].itemName, aura.block);
+  assert.equal(h.itemDrops[dropsBefore].attributes?.customAttributes?.auraName, aura.name);
+  assert.equal(h.itemDrops[dropsBefore].mergeItems, false);
+
+  // Si même `createItemDrop` échoue (retourne null) -> DOIT rembourser !
+  h.setItemDropsEnabled(false);
+  h.context.playerCommand("p1", `/aura money ${expectedPrice}`);
+  const beforeRefund = h.api.getCurrencyAmount("p1", "money");
+  h.buyShopItem("p1", "market", "market_slot_0");
+  assert.equal(h.api.getCurrencyAmount("p1", "money"), beforeRefund, "Doit rembourser si ni inventaire ni drop ne marchent");
+  h.setItemDropsEnabled(true);
 
   // Sauvegarde et redémarre le monde : la même rotation de 6 auras doit être restaurée !
   const beforeReloadNames = slotKeys.map((k) => extractText(h.getShopItems("p1", "market").get(k).customTitle).join("").trim());
@@ -260,10 +272,39 @@ test("E2E : roll, protection anti-placement de bloc aura, préfixe chat, événe
   assert.equal(h.context.onPlayerAttemptChangeBlock("guest", 0, 1, 0, "Air", "Dirt"), "preventChange");
   assert.equal(h.context.onPlayerChangeBlock("guest", 0, 1, 0, "Grass", "Dirt"), "preventChange");
 
-  // Équipement via bouton [F] -> ajoute le préfixe chat
-  h.context.onPlayerPressedButton("guest", "equip");
-  const prefix = h.context.onPlayerChat("guest");
-  assert.ok(Array.isArray(prefix) && prefix.length > 0);
+  // Sans aura équipée, le chat reste géré nativement (`undefined`)
+  const broadcastsBefore = h.broadcasts.length;
+  assert.equal(h.context.onPlayerChat("guest", "Salut !", "global"), undefined);
+  assert.equal(h.broadcasts.length, broadcastsBefore);
+
+  // Équipement via Sneak + Clic (plus de touche custom dédiée) -> broadcast chat + return false
+  const guest = h.players.get("guest");
+  guest.crouching = true;
+  h.context.onPlayerClick("guest", false, 0, 0, 0, "Air", null);
+  guest.crouching = false;
+
+  assert.equal(h.context.onPlayerChat("guest", "Hello aura!", "global"), false);
+  assert.equal(h.broadcasts.length, broadcastsBefore + 1);
+  const chatText = extractText(h.broadcasts.at(-1)).join("");
+  assert.match(chatText, /\[.+\]\s+.+: Hello aura!/);
+
+  // Boutons custom : UNIQUEMENT Auto-Roll sur KeyF (Roll = clic, Equip = Sneak+clic, Shop = natif)
+  const customBtns = guest.clientOptions.get("customButtons");
+  assert.deepEqual(customBtns, [
+    { id: "autoroll", icon: "arrows-rotate", keycode: "KeyF", description: "Auto-Roll" },
+  ]);
+  assert.equal(h.api.getPlayerDbValue("guest", "aura_autoroll"), null);
+  h.context.onPlayerPressedButton("guest", "autoroll");
+  assert.equal(h.api.getPlayerDbValue("guest", "aura_autoroll"), 1);
+  h.context.onPlayerPressedButton("guest", "autoroll");
+  assert.equal(h.api.getPlayerDbValue("guest", "aura_autoroll"), 0);
+
+  // Repli sûr si broadcastMessage lève une erreur : ne supprime pas le chat natif
+  const origBroadcast = h.api.broadcastMessage;
+  h.api.broadcastMessage = () => { throw new Error("broadcast failed"); };
+  assert.equal(h.context.onPlayerChat("guest", "Fallback msg", "global"), undefined);
+  h.api.broadcastMessage = origBroadcast;
+  h.logs.length = 0;
 
   // Un invité ne peut pas lancer les commandes owner
   assert.equal(h.context.playerCommand("guest", "/aura money 999999"), true);
@@ -324,9 +365,11 @@ test("E2E : mode repli sans Currency API native, sélecteur Sell complet et pann
   assert.equal(h.api.getItemSlot("p1", 1), null);
   assert.equal(h.api.getPlayerDbValue("p1", "money"), 50 + waterQtyBefore * getAuraSellValue(water));
 
-  // Équipe Starlight puis teste Options (scale, autoroll, 3D mesh, music, unequip)
+  // Équipe Starlight via Sneak + Clic puis teste Options (autoroll, 3D mesh, music en boucle, unequip)
   p.selectedSlot = 2;
-  h.context.onPlayerPressedButton("p1", "equip");
+  p.crouching = true;
+  h.context.onPlayerClick("p1", false, 0, 0, 0, "Air", null);
+  p.crouching = false;
   assert.ok(p.attachments.has("HeadMesh"));
 
   h.context.AuraRNG.openOptions("p1");
@@ -378,7 +421,9 @@ test("E2E : garde-fous nameTagInfo (zéro icône) et pire cas taille CustomTextS
   }
   const p = h.addPlayer("owner", { dbId: "owner-db-1", name: "VeryLongOwnerPlayerName", inventory: inv46 });
   p.selectedSlot = 1; // Sol Invictus équipée, Omniverse en plus rare -> affiche aussi le bloc Best !
-  h.context.onPlayerPressedButton("owner", "equip");
+  p.crouching = true;
+  h.context.onPlayerClick("owner", false, 0, 0, 0, "Air", null);
+  p.crouching = false;
   h.context.playerCommand("owner", "/aura autoroll");
   h.context.playerCommand("owner", "/aura event Astral Convergence");
   h.context.playerCommand("owner", "/aura help");
@@ -411,4 +456,92 @@ test("E2E : garde-fous nameTagInfo (zéro icône) et pire cas taille CustomTextS
     assert.ok(tag, `nameTagInfo manquant sur ${npc.name}`);
     assertValidNameTagInfo(tag, npc.name);
   }
+
+  // Message chat très long (2 000 car.) -> tronqué sous BUDGET_MESSAGE, jamais Argument too large
+  const longMsg = "A".repeat(2000);
+  const bBefore = h.broadcasts.length;
+  assert.equal(h.context.onPlayerChat("owner", longMsg, "global"), false);
+  assert.equal(h.broadcasts.length, bBefore + 1);
+  assert.ok(JSON.stringify(h.broadcasts.at(-1)).length <= MAX_TEXT_ARG_BYTES);
+});
+
+test("E2E : musique choisie rejouée en boucle sur 2 ticks distincts (null puis song) et arrêt propre sur Off", () => {
+  const h = createWorldHarness();
+  const p = h.addPlayer("p1", { dbId: "music-db-1" });
+  h.context.AuraRNG.openOptions("p1");
+  h.musicHistory.length = 0;
+
+  // Sélectionne Ethereal Space (durée officielle 76 000 ms)
+  h.buyShopItem("p1", "options", "opt_music", "Ethereal Space");
+  assert.equal(p.clientOptions.get("music"), "snowflake-Ethereal-Space");
+  assert.equal(h.musicHistory.length, 1);
+
+  // Avant 76 s -> aucun redémarrage
+  h.advanceTimeMs(75_000);
+  h.stepTicks(1);
+  assert.equal(h.musicHistory.length, 1);
+
+  // Atteint 76 s -> tick N envoie `null`, tick N+1 renvoie `"snowflake-Ethereal-Space"` !
+  h.advanceTimeMs(1_500);
+  h.stepTicks(1);
+  assert.equal(p.clientOptions.get("music"), null);
+  const stopEvent = h.musicHistory.at(-1);
+  assert.equal(stopEvent.value, null);
+
+  h.stepTicks(1);
+  assert.equal(p.clientOptions.get("music"), "snowflake-Ethereal-Space");
+  const startEvent = h.musicHistory.at(-1);
+  assert.equal(startEvent.value, "snowflake-Ethereal-Space");
+  assert.ok(startEvent.tick > stopEvent.tick, "stop et start doivent avoir lieu sur 2 ticks distincts");
+
+  // Seconde boucle après 76 s de plus
+  const countAfterFirstLoop = h.musicHistory.length;
+  h.advanceTimeMs(76_500);
+  h.stepTicks(2);
+  assert.equal(h.musicHistory.length, countAfterFirstLoop + 2);
+  assert.equal(h.musicHistory[countAfterFirstLoop].value, null);
+  assert.equal(h.musicHistory[countAfterFirstLoop + 1].value, "snowflake-Ethereal-Space");
+
+  // Passage sur Off -> coupe définitivement la boucle
+  h.buyShopItem("p1", "options", "opt_music", "Off");
+  assert.equal(p.clientOptions.get("music"), null);
+  const countAfterOff = h.musicHistory.length;
+  h.advanceTimeMs(200_000);
+  h.stepTicks(5);
+  assert.equal(h.musicHistory.length, countAfterOff);
+  assert.deepEqual(h.logs, []);
+});
+
+test("E2E : inventaire plein -> les auras tirées (roll + Auto-Roll [F]) et /aura give sont droppées au sol", () => {
+  const h = createWorldHarness({ customMath: makeSeededMath(4242) });
+  const fullStone = {};
+  for (let i = 0; i < 46; i++) fullStone[i] = { name: "Stone", amount: 1, attributes: {} };
+  h.addPlayer("p1", { dbId: "owner-db-1", pos: [3, 10, -7], inventory: fullStone });
+  assert.equal(h.api.getInventoryFreeSlotCount("p1"), 0);
+
+  // 1. Roll manuel via clic -> droppe au sol avec attributs d'aura complets & incrémente totalRolls
+  h.context.onPlayerClick("p1", false, 0, 0, 0, "Air", null);
+  h.stepTicks(1);
+  assert.equal(h.itemDrops.length, 1);
+  const d0 = h.itemDrops[0];
+  assert.deepEqual(d0.pos, [3, 10.45, -7]);
+  assert.equal(d0.amount, 1);
+  assert.equal(d0.mergeItems, false);
+  assert.ok(getAuraByName(d0.attributes?.customAttributes?.auraName));
+  assert.equal(h.api.getPlayerDbValue("p1", "aura_total_rolls"), 1);
+
+  // 2. Auto-Roll activé via la touche [F] (`autoroll`) -> continue de dropper au sol
+  h.context.onPlayerPressedButton("p1", "autoroll");
+  h.advanceTimeMs(1200);
+  h.stepTicks(1);
+  assert.equal(h.itemDrops.length, 2);
+  assert.equal(h.api.getPlayerDbValue("p1", "aura_total_rolls"), 2);
+
+  // 3. `/aura give Omniverse 3` avec sac plein -> droppe les 3 au sol
+  h.context.playerCommand("p1", "/aura give Omniverse 3");
+  assert.equal(h.itemDrops.length, 3);
+  assert.equal(h.itemDrops[2].itemName, getAuraByName("Omniverse").block);
+  assert.equal(h.itemDrops[2].amount, 3);
+  assert.equal(h.itemDrops[2].attributes?.customAttributes?.auraName, "Omniverse");
+  assert.deepEqual(h.logs, []);
 });

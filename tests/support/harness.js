@@ -159,10 +159,14 @@ export function createWorldHarness(options = {}) {
   let nowMs = options.startTimeMs ?? 1_700_000_000_000;
   let chunksLoaded = options.chunksLoaded ?? true;
   let nextEntityId = 100;
+  let tickIndex = 0;
   const nativeCurrencyEnabled = options.nativeCurrencyEnabled ?? true;
+  let itemDropsEnabled = options.itemDropsEnabled ?? true;
 
   const players = new Map(); // playerId -> state
   const entities = new Map(); // eId -> { type, opts, name, pos, rot, settings, attachments, following }
+  const itemDrops = [];
+  const musicHistory = [];
   const shopCategories = new Map();
   const playerShopItems = new Map(); // playerId -> Map(cat -> Map(key -> spec))
   const openShopCalls = [];
@@ -303,6 +307,22 @@ export function createWorldHarness(options = {}) {
       }
       return amount - rem;
     },
+    createItemDrop: (x, y, z, itemName, amount = 1, mergeItems = false, attributes = {}, timeTillDespawn = 300_000, dropperId = null, dropOptions = undefined) => {
+      if (!itemDropsEnabled) return null;
+      const id = `drop_${nextEntityId++}`;
+      itemDrops.push({
+        id,
+        pos: [x, y, z],
+        itemName,
+        amount,
+        mergeItems: Boolean(mergeItems),
+        attributes: structuredClone(attributes || {}),
+        timeTillDespawn,
+        dropperId,
+        options: dropOptions ? structuredClone(dropOptions) : undefined,
+      });
+      return id;
+    },
 
     // Currency API (août 2026)
     ...(nativeCurrencyEnabled
@@ -357,10 +377,20 @@ export function createWorldHarness(options = {}) {
     },
 
     // UI & Client options
+    getClientOption: (id, key) => {
+      const p = getPlayerOrThrow(id);
+      return p.clientOptions.has(key) ? structuredClone(p.clientOptions.get(key)) : null;
+    },
+    setClientOptionToDefault: (id, key) => {
+      const p = getPlayerOrThrow(id);
+      p.clientOptions.delete(key);
+      if (key === "music") musicHistory.push({ playerId: id, value: null, tick: tickIndex, nowMs });
+    },
     setClientOption: (id, key, val) => {
       checkArgSize(`clientOption:${key}`, val, MAX_TEXT_ARG_BYTES);
       const p = getPlayerOrThrow(id);
       p.clientOptions.set(key, structuredClone(val));
+      if (key === "music") musicHistory.push({ playerId: id, value: val, tick: tickIndex, nowMs });
     },
     setClientOptions: (id, map) => {
       checkArgSize("clientOptions", map, MAX_TEXT_ARG_BYTES);
@@ -502,6 +532,7 @@ export function createWorldHarness(options = {}) {
   function stepTicks(count = 1, stepMs = 50) {
     for (let i = 0; i < count; i++) {
       nowMs += stepMs;
+      tickIndex++;
       context.tick(stepMs);
     }
   }
@@ -533,6 +564,8 @@ export function createWorldHarness(options = {}) {
     playerDb,
     players,
     entities,
+    itemDrops,
+    musicHistory,
     shopCategories,
     openShopCalls,
     shopBanners,
@@ -546,6 +579,7 @@ export function createWorldHarness(options = {}) {
     leaderboardValues,
     getLeaderboardInfo: () => leaderboardInfo,
     setChunksLoaded: (v) => { chunksLoaded = v; },
+    setItemDropsEnabled: (v) => { itemDropsEnabled = v; },
     advanceTimeMs: (ms) => { nowMs += ms; },
     getNow: () => nowMs,
     addPlayer,

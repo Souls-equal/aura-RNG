@@ -13,8 +13,9 @@ Refonte complète d'**Aura RNG** pour l'API **Bloxd.io 2026** (World Code 512k, 
 - **Zéro emoji, 100 % icônes & style propre** : `CustomTextStyling` amélioré avec couleurs CSS claires et lisibles, icônes natives Bloxd (blocs, items, icônes in-game) et Font Awesome vérifiées, `ProgressBar` dans le HUD (`RightInfoText`), bandeau `middleTextTop`, puces `headerChips`, nametags avec bordure selon rareté et leaderboard lobby.
 - **Shop complet (3 catégories)** :
   - **Sell** : vente d'auras selon la formule proportionnelle `4 x (rarity ^ 0.85)`, tuiles de vente directe (1 clic + quantité), sélecteur complet, **Sell All Duplicates**, **Sell Common & Uncommon**. Retrait **exact par slot** (`api.setItemSlot`) sans risque de supprimer une autre aura.
-  - **Aura Market** : shop périodique vendant **6 auras totalement aléatoires** à la fois, renouvelé toutes les **5 minutes** (persisté en `LobbyDb`), achetable en `Coins` via la Currency API (avec remboursement automatique si l'inventaire est plein).
-  - **Options** : Auto-Roll, ornements 3D, déséquiper, musique d'ambiance et index de collection (`X / 150`). La taille d'aura est automatique selon la rareté.
+  - **Aura Market** : shop périodique vendant **6 auras totalement aléatoires** à la fois, renouvelé toutes les **5 minutes** (persisté en `LobbyDb`), achetable en `Coins` via la Currency API (drop automatique au sol si l'inventaire est plein, avec remboursement garanti si le drop échoue).
+  - **Options** : Auto-Roll, ornements 3D, déséquiper, musique d'ambiance **en boucle** et index de collection (`X / 150`). La taille d'aura est automatique selon la rareté.
+- **Drop automatique au sol** : lorsque l'inventaire du joueur est plein, les auras tirées (roll manuel ou Auto-Roll), achetées au Market ou données via `/aura give` sont lâchées au sol aux pieds du joueur (`api.createItemDrop`, sans fusion entre auras différentes).
 - **2 PNJ interactifs (`Person` mesh entities)** :
   - **Aura Broker** (`piggy_banker`) — ouvre la catégorie **Sell** (clic gauche, clic droit, touche `E` ou tap mobile).
   - **Aura Merchant** (`portal_mage`) — ouvre **Aura Market**, avec compte à rebours affiché en sous-titre.
@@ -35,12 +36,12 @@ Les positions sont sauvegardées automatiquement dans `LobbyDb`.
 
 | Action | Touche / Commande |
 | --- | --- |
-| Lancer un roll | Clic ou `R` |
-| Activer / désactiver l'Auto-Roll | `G` ou `/aura autoroll` |
-| Équiper l'aura tenue en main | `Sneak + Clic`, `F` ou `/aura equip` |
-| Ouvrir Aura Market | `B` ou `/aura market` |
-| Ouvrir Sell Shop | Cliquer **Aura Broker** ou `/aura sell` |
-| Ouvrir Options & Index | `/aura options` |
+| Lancer un roll | Clic normal |
+| Activer / désactiver l'Auto-Roll | `F` ou `/aura autoroll` |
+| Équiper l'aura tenue en main | `Sneak + Clic` ou `/aura equip` |
+| Ouvrir le Shop (Sell / Market / Options) | Touche Shop par défaut de Bloxd, `/aura sell`, `/aura market` ou `/aura options` |
+| Ouvrir Sell Shop via PNJ | Cliquer **Aura Broker** |
+| Ouvrir Aura Market via PNJ | Cliquer **Aura Merchant** |
 | Voir la valeur d'une aura | `/aura value <nom>` |
 | Déséquiper | `/aura unequip` |
 | Statistiques | `/aura stats` |

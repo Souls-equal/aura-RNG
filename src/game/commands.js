@@ -262,13 +262,22 @@ export function handlePlayerCommand(playerId, rawCommand) {
       sendError(playerId, [t("Unknown aura: " + auraName, PALETTE.error)]);
       return true;
     }
-    const added = inv.giveAuraItem(playerId, aura, qty);
-    if (added > 0) {
+    const delivery = inv.giveOrDropAuraItem(playerId, aura, qty);
+    if (delivery.total > 0) {
       store.markAuraDiscovered(playerId, aura);
       store.recordBestAuraIfHigher(playerId, aura);
       inv.scanPlayerAuras(playerId, false);
       rolls.refreshPlayerUi(playerId);
-      sendSuccess(playerId, [t("Granted " + added + "x ", PALETTE.soft), icon(aura.block), t(" ", PALETTE.text), bold(aura.name, aura.nameColor)]);
+      const suffix = delivery.dropped > 0
+        ? (delivery.added > 0 ? ` (${delivery.dropped} dropped on ground)` : " (dropped on ground)")
+        : "";
+      sendSuccess(playerId, [
+        t("Granted " + delivery.total + "x ", PALETTE.soft),
+        icon(aura.block),
+        t(" ", PALETTE.text),
+        bold(aura.name, aura.nameColor),
+        t(suffix, PALETTE.warn),
+      ]);
     } else {
       sendError(playerId, [t("Inventory full.", PALETTE.error)]);
     }

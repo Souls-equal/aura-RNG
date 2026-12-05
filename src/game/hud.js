@@ -5,7 +5,7 @@
  * Toutes les couleurs sont des valeurs CSS simples (hex / rgba).
  */
 
-import { CUSTOM_BUTTONS, GAME_TITLE, MUSIC_TRACKS, PALETTE, RNG_CONFIG } from "../config.js";
+import { CUSTOM_BUTTONS, GAME_TITLE, PALETTE, RNG_CONFIG } from "../config.js";
 import { getTierById } from "../data/tiers.js";
 import { computeEffectiveLuck } from "../core/rng.js";
 import { getAuraSellValue } from "../core/pricing.js";
@@ -33,6 +33,7 @@ import {
   t,
   tag,
 } from "../utils/text.js";
+import * as music from "./music.js";
 import * as store from "./store.js";
 
 /** Timers d'auto-effacement des dialogues PNJ : playerId -> timestamp ms. */
@@ -107,16 +108,11 @@ export function setupPlayerClient(playerId) {
   } catch (error) {
     reportError("lobbyLeaderboardInfo", error);
   }
-  applyMusicTrack(playerId, store.getMusicTrackId(playerId));
+  music.syncPlayerMusicOnJoin(playerId, store.getMusicTrackId(playerId));
 }
 
 export function applyMusicTrack(playerId, trackId) {
-  if (!playerId || !hasApi("setClientOption")) return;
-  const track = MUSIC_TRACKS.find((entry) => entry.id === trackId) || MUSIC_TRACKS[0];
-  try {
-    api.setClientOption(playerId, "music", track.song);
-    if (track.song) api.setClientOption(playerId, "musicVolumeLevel", 0.4);
-  } catch (_) {}
+  music.applyMusicTrack(playerId, trackId, true);
 }
 
 // =========================================================================
@@ -295,7 +291,7 @@ function updateTopBanner(playerId, activeEvent, eventSecondsLeft, marketSecondsL
           bold(formatDuration(marketSecondsLeft), PALETTE.market),
           sep(),
           icon("fa-solid fa-dice", PALETTE.brand),
-          t(" Click / [R] to Roll", PALETTE.soft),
+          t(" Click to Roll | [F] Auto", PALETTE.soft),
         ],
         BUDGET_SIDEBAR,
       );
@@ -505,7 +501,7 @@ export function buildWelcomeMessage(auraCount) {
       icon("fa-solid fa-sparkle", PALETTE.soft),
       t(" " + auraCount + " 3D auras (1/2 to 1/100M)\n", PALETTE.soft),
       icon("fa-solid fa-bolt", PALETTE.luck),
-      t(" Click/[R] Roll | [G] Auto | Sneak+Click/[F] Equip\n", PALETTE.soft),
+      t(" Click Roll | [F] Auto-Roll | Sneak+Click Equip\n", PALETTE.soft),
       icon("Gold Coin"),
       bold(" Aura Broker", PALETTE.gold),
       t(" sells auras | ", PALETTE.soft),

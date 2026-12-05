@@ -97,6 +97,58 @@ export function giveAuraItem(playerId, aura, amount = 1) {
   }
 }
 
+/** Durée avant despawn d'une aura lâchée au sol (5 minutes, valeur standard Bloxd). */
+const DROP_DESPAWN_MS = 300_000;
+
+/** Lâche `amount` exemplaires d'une aura au sol aux pieds du joueur.
+ *  `mergeItems = false` garantit qu'une aura ne fusionne jamais par erreur avec
+ *  une autre aura partageant le même bloc. Retourne la quantité lâchée.
+ */
+export function dropAuraItem(playerId, aura, amount = 1) {
+  if (!playerId || !aura || !hasApi("createItemDrop") || !hasApi("getPosition")) return 0;
+  const qty = Math.max(1, Math.floor(Number(amount) || 1));
+  let pos = null;
+  try {
+    pos = api.getPosition(playerId);
+  } catch (error) {
+    reportError("dropAuraItem:pos", error);
+    return 0;
+  }
+  if (!Array.isArray(pos) || pos.length < 3) return 0;
+  try {
+    const dropId = api.createItemDrop(
+      pos[0],
+      pos[1] + 0.45,
+      pos[2],
+      aura.block,
+      qty,
+      false,
+      buildAuraItemAttributes(aura),
+      DROP_DESPAWN_MS,
+      playerId,
+    );
+    return dropId !== null && dropId !== undefined ? qty : 0;
+  } catch (error) {
+    reportError("dropAuraItem:" + aura.name, error);
+    return 0;
+  }
+}
+
+/** Donne `amount` exemplaires dans l'inventaire et droppe automatiquement le
+ *  surplus au sol si l'inventaire est plein.
+ *  Retourne `{ added, dropped, total, remaining }`.
+ */
+export function giveOrDropAuraItem(playerId, aura, amount = 1) {
+  const qty = Math.max(1, Math.floor(Number(amount) || 1));
+  const added = Math.min(qty, Math.max(0, giveAuraItem(playerId, aura, qty)));
+  let dropped = 0;
+  if (added < qty) {
+    dropped = dropAuraItem(playerId, aura, qty - added);
+  }
+  const total = added + dropped;
+  return { added, dropped, total, remaining: qty - total };
+}
+
 /** Vérifie rapidement si le joueur peut recevoir au moins 1 item de cette aura. */
 export function canReceiveAura(playerId, aura) {
   if (!aura) return false;

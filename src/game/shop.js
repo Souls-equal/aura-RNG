@@ -631,7 +631,7 @@ export function renderOptionsShop(playerId) {
     canBuy: true,
     customTitle: [icon("fa-solid fa-music", PALETTE.market), bold(" Ambient Music", PALETTE.text)],
     description: [
-      t("Choose a calm soundtrack while rolling.\n", PALETTE.soft),
+      t("Choose a calm soundtrack (loops automatically).\n", PALETTE.soft),
       t("Playing: ", PALETTE.muted),
       bold(currentTrack.label, PALETTE.market),
     ],
@@ -804,25 +804,16 @@ function handleMarketPurchase(playerId, itemKey, boughtItem) {
     }
   }
 
-  // Vérifie la place en inventaire AVANT de valider
-  if (!inv.canReceiveAura(playerId, aura)) {
+  // Ajoute dans l'inventaire, ou droppe au sol si l'inventaire est plein.
+  // Remboursement automatique uniquement si ni l'inventaire ni le drop ne réussissent.
+  const delivery = inv.giveOrDropAuraItem(playerId, aura, 1);
+  if (delivery.total <= 0) {
     if (usedNativeCurrency) store.addPlayerMoney(playerId, deductedCost, false);
     sendShopBanner(playerId, [
       icon("fa-solid fa-triangle-exclamation", PALETTE.warn),
-      t(" Inventory full! Sell some auras first" + (usedNativeCurrency ? " (refunded)." : "."), PALETTE.warn),
+      t(" Inventory full! Could not drop aura" + (usedNativeCurrency ? " (refunded)." : "."), PALETTE.warn),
     ]);
     playSound(playerId, "beep", 0.5, 0.7);
-    renderMarketShop(playerId);
-    return;
-  }
-
-  const added = inv.giveAuraItem(playerId, aura, 1);
-  if (added <= 0) {
-    if (usedNativeCurrency) store.addPlayerMoney(playerId, deductedCost, false);
-    sendShopBanner(playerId, [
-      icon("fa-solid fa-triangle-exclamation", PALETTE.warn),
-      t(" Could not add aura — inventory full" + (usedNativeCurrency ? " (refunded)." : "."), PALETTE.warn),
-    ]);
     renderMarketShop(playerId);
     return;
   }
@@ -844,6 +835,7 @@ function handleMarketPurchase(playerId, itemKey, boughtItem) {
     bold(aura.name, aura.nameColor),
     t(" (" + formatChanceShort(aura.chance) + ")", PALETTE.soft),
     isNew ? bold("  NEW!", PALETTE.gold) : t("", PALETTE.text),
+    delivery.dropped > 0 ? t(" [Dropped on ground]", PALETTE.warn) : t("", PALETTE.text),
     sep(),
     icon("Gold Coin"),
     t(" -" + formatNumber(price), PALETTE.gold),

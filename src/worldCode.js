@@ -22,16 +22,16 @@
 import { AURA_FX_CONFIG, PALETTE, TICKS_PER_SECOND } from "./config.js";
 import { AURAS, getAuraByName } from "./data/auras.js";
 import { getEventByName } from "./data/events.js";
-import { getTierById } from "./data/tiers.js";
 import { isAuraItem } from "./core/inventory.js";
 import { getAuraBuyValue, getAuraSellValue } from "./core/pricing.js";
 import { getOnlinePlayers, hasApi, isNearInterrupt, reportError } from "./utils/safe.js";
-import { bold, icon, sendChat, t } from "./utils/text.js";
+import { bold, BUDGET_MESSAGE, fitTextStyling, icon, sendChat, t } from "./utils/text.js";
 import * as auraShapes from "./game/auraShapes.js";
 import * as commands from "./game/commands.js";
 import * as events from "./game/events.js";
 import * as hud from "./game/hud.js";
 import * as market from "./game/market.js";
+import * as music from "./game/music.js";
 import * as npcs from "./game/npcs.js";
 import * as inv from "./game/playerInventory.js";
 import * as rolls from "./game/rolls.js";
@@ -153,11 +153,16 @@ tick = () => {
     reportError("tickNpcs", error);
   }
 
-  // 6. Auto-effacement des dialogues PNJ
+  // 6. Auto-effacement des dialogues PNJ & bouclage musique ambiante
   try {
     hud.tickDialogues();
   } catch (error) {
     reportError("tickDialogues", error);
+  }
+  try {
+    music.tickMusic();
+  } catch (error) {
+    reportError("tickMusic", error);
   }
 };
 
@@ -195,6 +200,7 @@ onPlayerJoin = (playerId) => {
 onPlayerLeave = (playerId) => {
   try {
     auraShapes.clearPlayerAuraMeshes(playerId);
+    music.forgetPlayerMusic(playerId);
     hud.forgetPlayerHud(playerId);
     npcs.forgetPlayerNpc(playerId);
     shop.forgetPlayerShop(playerId);
@@ -242,10 +248,7 @@ onPlayerClick = (playerId, _wasAltClick, _x, _y, _z, _block, targetEId) => {
 
 onPlayerPressedButton = (playerId, buttonId) => {
   try {
-    if (buttonId === "roll") rolls.enqueueRoll(playerId);
-    else if (buttonId === "autoroll") rolls.toggleAutoRoll(playerId);
-    else if (buttonId === "equip") rolls.tryEquipHeldAura(playerId, true);
-    else if (buttonId === "market") shop.openCategoryForPlayer(playerId, shop.CAT_MARKET);
+    if (buttonId === "autoroll") rolls.toggleAutoRoll(playerId);
   } catch (error) {
     reportError("onPlayerPressedButton", error);
   }
@@ -287,17 +290,29 @@ onPlayerChangeBlock = (playerId, _x, _y, _z, fromBlock, toBlock) => {
   }
 };
 
-onPlayerChat = (playerId) => {
+onPlayerChat = (playerId, chatMessage, _channelName) => {
+  // Comme dans `christmas-party` et `Dungeon-Break`, on recompose le message
+  // via `api.broadcastMessage(...)` et on retourne `false` pour masquer la copie
+  // native (le retour de préfixe tableau n'est pas supporté de façon fiable).
   try {
     const aura = store.getEquippedAura(playerId);
     if (!aura) return undefined;
-    const tier = getTierById(aura.tier);
-    return [
-      icon(aura.block),
-      t(" [", PALETTE.divider),
-      bold(aura.name, aura.nameColor),
-      t("] ", PALETTE.divider),
-    ];
+    if (!hasApi("broadcastMessage") || !hasApi("getEntityName")) return undefined;
+    const name = api.getEntityName(playerId);
+    if (!name) return undefined;
+    const payload = fitTextStyling(
+      [
+        icon(aura.block),
+        t(" [", PALETTE.divider),
+        bold(aura.name, aura.nameColor),
+        t("] ", PALETTE.divider),
+        t(String(name) + ": ", "white"),
+        t(String(chatMessage ?? ""), "white"),
+      ],
+      BUDGET_MESSAGE,
+    );
+    api.broadcastMessage(payload);
+    return false;
   } catch (error) {
     reportError("onPlayerChat", error);
     return undefined;

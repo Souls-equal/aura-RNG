@@ -79,28 +79,18 @@ export function refreshPlayerVisuals(playerId) {
   hud.updatePlayerNameTag(playerId, aura);
 }
 
-/** Exécute un roll complet pour un joueur. */
+/** Exécute un roll complet pour un joueur.
+ *  Si l'inventaire est plein, l'aura tirée est automatiquement droppée au sol. */
 export function processRoll(playerId, rng = Math.random) {
   if (!playerId) return null;
-
-  // Vérifie si l'inventaire a au moins un emplacement libre (évite de perdre un drop)
-  let hasFreeSlot = true;
-  if (hasApi("getInventoryFreeSlotCount")) {
-    try {
-      hasFreeSlot = api.getInventoryFreeSlotCount(playerId) > 0;
-    } catch (_) {}
-  } else if (hasApi("inventoryIsFull")) {
-    try {
-      hasFreeSlot = !api.inventoryIsFull(playerId);
-    } catch (_) {}
-  }
 
   const currentLuck = getPlayerLuckStacks(playerId);
   const activeEvent = events.getActiveEvent();
   const eventLuck = events.getEventLuckMultiplier();
   const rolled = rollAura(currentLuck, eventLuck, rng);
 
-  if (!hasFreeSlot && !inv.canReceiveAura(playerId, rolled)) {
+  const delivery = inv.giveOrDropAuraItem(playerId, rolled, 1);
+  if (delivery.total <= 0) {
     const now = getNow();
     if (now - (lastFullWarnAt.get(playerId) || 0) >= 4000) {
       lastFullWarnAt.set(playerId, now);
@@ -116,14 +106,19 @@ export function processRoll(playerId, rng = Math.random) {
     return null;
   }
 
-  const added = inv.giveAuraItem(playerId, rolled, 1);
-  if (added <= 0) {
+  if (delivery.dropped > 0) {
     const now = getNow();
-    if (now - (lastFullWarnAt.get(playerId) || 0) >= 4000) {
+    // Prévient toujours pour les drops >= 1/50, sinon anti-spam toutes les 4 s
+    if (rolled.chance >= 50 || now - (lastFullWarnAt.get(playerId) || 0) >= 4000) {
       lastFullWarnAt.set(playerId, now);
-      sendWarn(playerId, [t("Inventory full — sell duplicate auras to keep rolling.", PALETTE.warn)]);
+      sendWarn(playerId, [
+        t("Inventory full — dropped ", PALETTE.warn),
+        icon(rolled.block),
+        t(" ", PALETTE.text),
+        bold(rolled.name, rolled.nameColor),
+        t(" on the ground!", PALETTE.warn),
+      ]);
     }
-    return null;
   }
 
   // Met à jour luck, stats & collection
@@ -193,7 +188,7 @@ export function tryEquipHeldAura(playerId, verboseIfInvalid = false) {
   const aura = parseAuraFromItem(held);
   if (!aura) {
     if (verboseIfInvalid) {
-      sendError(playerId, [t("Hold an aura block in your hand first, then press ", PALETTE.soft), bold("[F]", PALETTE.text), t(" or sneak + click.", PALETTE.soft)]);
+      sendError(playerId, [t("Hold an aura block in your hand first, then sneak + click.", PALETTE.soft)]);
     }
     return false;
   }
