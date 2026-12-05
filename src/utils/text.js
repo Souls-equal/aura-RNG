@@ -66,16 +66,33 @@ export function icon(name, color = null, fontSize = null) {
   return part;
 }
 
+/** Tailles fixes des barres de progression dans la sidebar (PC / mobile).
+ *  Sans `width` explicite en px, Bloxd étire la barre en un fil très fin. */
+export const SIDEBAR_BAR_SIZE = { height: "14px", width: "150px" };
+export const SIDEBAR_BAR_SIZE_MOBILE = { height: "12px", width: "120px" };
+
 /** Barre de progression native Bloxd (`ProgressBar` dans `CustomTextStyling`). */
-export function progressBar(fraction, colourStart = PALETTE.brandStrong, colourEnd = null, bg = PALETTE.barBg) {
+export function progressBar(
+  fraction,
+  colourStart = PALETTE.brandStrong,
+  colourEnd = null,
+  bg = PALETTE.barBg,
+  extra = null,
+) {
   const clamped = clamp(Number(fraction) || 0, 0, 1);
   const colours = colourEnd ? [colourStart, colourEnd] : [colourStart];
-  return {
+  const out = {
     type: "ProgressBar",
     progress: Math.round(clamped * 1000) / 1000,
     colours,
-    backgroundColour: bg,
   };
+  if (bg) out.backgroundColour = bg;
+  if (extra && typeof extra === "object") {
+    for (const key of Object.keys(extra)) {
+      out[key] = extra[key];
+    }
+  }
+  return out;
 }
 
 /** Séparateur horizontal léger. */

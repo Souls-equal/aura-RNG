@@ -443,10 +443,27 @@ test("E2E : garde-fous nameTagInfo (zéro icône) et pire cas taille CustomTextS
   // Aucune erreur (le harness lève en cas de nameTagInfo invalide ou argument > budget)
   assert.deepEqual(h.logs, []);
 
-  // Vérifie explicitement la taille de RightInfoText et des items Shop
-  const rightInfoSize = JSON.stringify(p.clientOptions.get("RightInfoText")).length;
+  // Vérifie explicitement la taille et la structure encadrée de RightInfoText
+  const rightInfo = p.clientOptions.get("RightInfoText");
+  const rightInfoSize = JSON.stringify(rightInfo).length;
   assert.ok(rightInfoSize <= BUDGET_SIDEBAR, `RightInfoText trop grand : ${rightInfoSize}`);
   assert.ok(rightInfoSize <= MAX_TEXT_ARG_BYTES);
+  const rightPlain = extractText(rightInfo).join("");
+  assert.ok(rightPlain.includes("\u2554\u2550") && rightPlain.trimEnd().endsWith("\u255D"), "La sidebar doit garder son cadre fermé");
+  assert.ok(rightPlain.includes("AURA RNG") && rightPlain.includes("AURA") && rightPlain.includes("STATS") && rightPlain.includes("WORLD"));
+  const luckBar = rightInfo.find((part) => part && part.type === "ProgressBar");
+  assert.equal(luckBar?.width, "150px");
+  assert.equal(luckBar?.height, "14px");
+
+  // Variante mobile : barre et police automatiquement réduites
+  h.api.isMobile = () => true;
+  h.context.onPlayerPressedButton("owner", "autoroll");
+  const mobileRight = p.clientOptions.get("RightInfoText");
+  const mobileBar = mobileRight.find((part) => part && part.type === "ProgressBar");
+  assert.equal(mobileBar?.width, "120px");
+  assert.equal(mobileBar?.height, "12px");
+  assert.ok(JSON.stringify(mobileRight).length <= BUDGET_SIDEBAR);
+  delete h.api.isMobile;
 
   for (const cat of ["sell", "market", "options"]) {
     for (const [key, spec] of h.getShopItems("owner", cat).entries()) {

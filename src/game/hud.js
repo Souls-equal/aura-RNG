@@ -30,6 +30,8 @@ import {
   progressBar,
   sanitizeNameTag,
   sep,
+  SIDEBAR_BAR_SIZE,
+  SIDEBAR_BAR_SIZE_MOBILE,
   t,
   tag,
 } from "../utils/text.js";
@@ -162,7 +164,34 @@ export function forgetPlayerHud(playerId) {
 
 // =========================================================================
 // PANNEAU DE DROITE (`RightInfoText`), `middleTextTop` & `headerChips`
+//
+// Style carte encadrée inspiré de Block Pirate (en plus simple et lisible) :
+//   - Cadre Unicode léger (zéro emoji, zéro icône lourde dans la sidebar) ;
+//   - 2 tailles de police seulement (titre + corps), adaptées sur mobile ;
+//   - Palette cohérente (cyan cadre, or pièces/best, vert luck + barre) ;
+//   - Barre Luck native de largeur/hauteur fixes assortie à son libellé ;
+//   - Sélection par blocs atomiques sous BUDGET_SIDEBAR (pied toujours fermé).
 // =========================================================================
+
+const SIDE_FRAME_TOP = "\u2554\u2550\u2550\u2550\u2550\u2550 \u2726 \u2550\u2550\u2550\u2550\u2550\u2557";
+const SIDE_FRAME_BOT = "\u255A\u2550\u2550\u2550\u2550\u2550 \u2726 \u2550\u2550\u2550\u2550\u2550\u255D";
+const SIDE_FRAME_MID = "\u2560\u2550\u2550\u2550\u2550\u2550\u2550\u2550 \u2726 \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2563";
+const SIDE_FRAME_END = "\u255A\u2550\u2550\u2550\u2550\u2550\u2550\u2550 \u2726 \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u255D";
+const SIDE_TITLE_PAD = "\u00A0\u00A0\u00A0\u00A0";
+
+function isMobilePlayer(playerId) {
+  if (!playerId || !hasApi("isMobile")) return false;
+  try {
+    return api.isMobile(playerId) === true;
+  } catch (_) {
+    return false;
+  }
+}
+
+function shortLabel(text, max) {
+  const str = String(text ?? "");
+  return str.length > max ? str.slice(0, Math.max(1, max - 1)) + "~" : str;
+}
 
 export function updatePlayerHud(playerId, context) {
   if (!playerId || !hasApi("setClientOption")) return;
@@ -183,76 +212,121 @@ export function updatePlayerHud(playerId, context) {
 
   const eventLuck = activeEvent ? activeEvent.luckMultiplier : 1;
   const effectiveLuck = computeEffectiveLuck(luckStacks, eventLuck);
-  const luckFraction = Math.min(1, (luckStacks || 0) / RNG_CONFIG.maxLuckStacks);
+  const stacks = luckStacks || 0;
+  const luckFraction = Math.min(1, stacks / RNG_CONFIG.maxLuckStacks);
 
-  // Construit des blocs compacts et priorisés pour rester confortablement
-  // sous la limite QuickJS `InternalError: Argument too large` (~1 400 o).
-  const core = [
-    icon("fa-solid fa-dice", PALETTE.brand),
-    bold(" " + GAME_TITLE.toUpperCase() + "\n", PALETTE.brand),
-  ];
+  const mobile = isMobilePlayer(playerId);
+  const titleSize = mobile ? "0.95em" : "1.05em";
+  const bodySize = mobile ? "0.7em" : "0.8em";
+  const barSize = mobile ? SIDEBAR_BAR_SIZE_MOBILE : SIDEBAR_BAR_SIZE;
+  const sideFrame = PALETTE.brandStrong;
+  const body = (str, color, extra = null) => t(str, color, extra ? { fontSize: bodySize, ...extra } : { fontSize: bodySize });
 
-  if (equippedAura) {
-    const tier = getTierById(equippedAura.tier);
-    core.push(
-      icon(equippedAura.block),
-      bold(" " + equippedAura.name, equippedAura.nameColor),
-      t(" [" + tier.short + "]\n" + formatChance(equippedAura.chance) + "\n", PALETTE.soft),
-    );
-  } else {
-    core.push(t("No aura on\n", PALETTE.muted));
-  }
+  // Blocs atomiques dans l'ordre d'affichage (chaque bloc après le titre ouvre par `\n`)
+  const blocks = [];
+  const addBlock = (parts, optional = false, priority = 9) => {
+    if (parts && parts.length > 0) {
+      blocks.push({ parts, optional, priority, kept: !optional });
+    }
+  };
 
-  core.push(
-    icon("Gold Coin"),
-    bold(" " + formatCompact(money), PALETTE.gold),
-    "  ",
-    icon("Book"),
-    t(" " + discoveredCount + "/" + totalAuras + " (" + formatCompact(totalRolls) + ")\n", PALETTE.soft),
-    icon("Lucky Clover"),
-    bold(" " + formatMult(effectiveLuck), PALETTE.luck),
+  // 1. Titre encadré (centré par espaces insécables `\u00A0`)
+  addBlock([
     t(
-      " (" + (luckStacks || 0) + "/" + RNG_CONFIG.maxLuckStacks + ")" + (autoRoll ? " AUTO" : "") + "\n",
-      autoRoll ? PALETTE.success : PALETTE.muted,
+      SIDE_FRAME_TOP + "\n" + SIDE_TITLE_PAD + GAME_TITLE.toUpperCase() + "\n" + SIDE_FRAME_BOT,
+      sideFrame,
+      { fontWeight: "bold", fontSize: titleSize },
     ),
-    progressBar(luckFraction, "#34D399", "#38BDF8"),
-  );
+  ]);
 
-  // Blocs secondaires ajoutés seulement s'ils tiennent sous BUDGET_SIDEBAR
-  const optionalBlocks = [];
+  // 2. Section AURA (obligatoire : aura portée ou conseil rapide pour débutant)
+  if (equippedAura) {
+    addBlock([
+      body("\n \u2726 AURA", sideFrame),
+      body(
+        "\n \u25C8 " + shortLabel(equippedAura.name, 16) + " (1/" + formatCompact(equippedAura.chance) + ")",
+        equippedAura.nameColor,
+      ),
+    ]);
+  } else {
+    addBlock([
+      body("\n \u2726 AURA", sideFrame),
+      body("\n \u25B8 Click to roll!", PALETTE.brand),
+    ]);
+  }
+
+  // Ligne Best (optionnelle, affichée seulement si différente de l'aura portée)
   if (rarestAura && (!equippedAura || rarestAura.name !== equippedAura.name)) {
-    optionalBlocks.push([
-      "\n",
-      icon("fa-solid fa-crown", PALETTE.gold),
-      bold(" " + rarestAura.name, rarestAura.nameColor),
-      t(" " + formatChanceShort(rarestAura.chance), PALETTE.soft),
-    ]);
-  }
-  if (activeEvent) {
-    optionalBlocks.push([
-      "\n",
-      icon(activeEvent.icon, activeEvent.color),
-      bold(" " + activeEvent.name, activeEvent.color),
-      t(" " + formatDuration(eventSecondsLeft), PALETTE.soft),
-    ]);
-  }
-  if (typeof marketSecondsLeft === "number") {
-    optionalBlocks.push([
-      "\n",
-      icon("fa-solid fa-store", PALETTE.market),
-      t(" Market ", PALETTE.muted),
-      bold(formatDuration(marketSecondsLeft), PALETTE.market),
-    ]);
+    addBlock(
+      [
+        body(
+          "\n \u2605 Best: " + shortLabel(rarestAura.name, 14) + " (1/" + formatCompact(rarestAura.chance) + ")",
+          PALETTE.gold,
+        ),
+      ],
+      true,
+      1,
+    );
   }
 
-  let ui = core;
+  // 3. Section STATS (obligatoire : pièces, collection, rolls, luck + barre assortie)
+  const luckLine = "\n \u2727 Luck " + formatMult(effectiveLuck) + " (" + stacks + "/" + RNG_CONFIG.maxLuckStacks + ")" + (autoRoll ? " AUTO" : "") + "\n";
+  addBlock([
+    body("\n" + SIDE_FRAME_MID + "\n \u2726 STATS", sideFrame),
+    body("\n \u2605 Coins: " + formatCompact(money), PALETTE.gold),
+    body("\n \u25C8 Found: " + discoveredCount + "/" + totalAuras + " | Rolls: " + formatCompact(totalRolls), PALETTE.brand),
+    body(luckLine, PALETTE.luck),
+    progressBar(luckFraction, PALETTE.luck, null, PALETTE.barBg, barSize),
+  ]);
+
+  // 4. Section WORLD (optionnelle prio 0 : événement actif + timer Market)
+  const hasMarket = typeof marketSecondsLeft === "number";
+  if (activeEvent || hasMarket) {
+    const worldParts = [body("\n" + SIDE_FRAME_MID + "\n \u2726 WORLD", sideFrame)];
+    if (activeEvent) {
+      worldParts.push(
+        body("\n \u25B8 " + shortLabel(activeEvent.name, 18) + " " + formatDuration(eventSecondsLeft), activeEvent.color),
+      );
+    }
+    if (hasMarket) {
+      worldParts.push(
+        body("\n \u25B8 Market: " + formatDuration(marketSecondsLeft), PALETTE.market),
+      );
+    }
+    addBlock(worldParts, true, 0);
+  }
+
+  // Pied du cadre toujours présent (recollé à la dernière partie si même couleur)
+  const withFooter = (list) => {
+    const out = list.slice();
+    const last = out[out.length - 1];
+    if (last && typeof last.str === "string" && last.style && last.style.color === sideFrame) {
+      out[out.length - 1] = { ...last, str: last.str + "\n" + SIDE_FRAME_END };
+    } else {
+      out.push(body("\n" + SIDE_FRAME_END, sideFrame));
+    }
+    return out;
+  };
+
+  // Sélection cumulative sous BUDGET_SIDEBAR (les plus prioritaires gardés en premier)
+  const chosen = [];
+  for (let i = 0; i < blocks.length; i++) {
+    if (!blocks[i].optional) chosen.push(...blocks[i].parts);
+  }
+  const optionalBlocks = blocks.filter((b) => b.optional).sort((a, b) => a.priority - b.priority);
   for (let i = 0; i < optionalBlocks.length; i++) {
-    const candidate = fitTextStyling(ui.concat(optionalBlocks[i]), BUDGET_SIDEBAR + 512);
-    if (measurePayload(candidate) <= BUDGET_SIDEBAR) {
-      ui = candidate;
+    const trial = chosen.concat(optionalBlocks[i].parts);
+    if (measurePayload(withFooter(trial)) <= BUDGET_SIDEBAR) {
+      chosen.push(...optionalBlocks[i].parts);
+      optionalBlocks[i].kept = true;
     }
   }
-  ui = fitTextStyling(ui, BUDGET_SIDEBAR);
+
+  const ordered = [];
+  for (let i = 0; i < blocks.length; i++) {
+    if (blocks[i].kept) ordered.push(...blocks[i].parts);
+  }
+  const ui = fitTextStyling(withFooter(ordered), BUDGET_SIDEBAR);
 
   try {
     setHudOptionIfChanged(playerId, "RightInfoText", ui);
