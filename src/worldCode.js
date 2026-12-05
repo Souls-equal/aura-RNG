@@ -73,7 +73,6 @@ function ensureBoot() {
   bootDone = true;
   events.loadEventState();
   market.initMarket(false);
-  podium.loadPodiumState();
   shop.ensureCategories();
 }
 
@@ -229,7 +228,6 @@ onPlayerLeave = (playerId) => {
     music.forgetPlayerMusic(playerId);
     hud.forgetPlayerHud(playerId);
     npcs.forgetPlayerNpc(playerId);
-    podium.forgetPlayerPodium(playerId);
     shop.forgetPlayerShop(playerId);
     rolls.forgetPlayerRolls(playerId);
     inv.forgetInventoryCache(playerId);
@@ -254,7 +252,6 @@ onInventoryUpdated = (playerId) => {
 onPlayerAltAction = (playerId, _x, _y, _z, _block, targetEId) => {
   try {
     if (npcs.handleNpcInteraction(playerId, targetEId)) return;
-    if (podium.handlePodiumInteraction(playerId, targetEId)) return;
   } catch (error) {
     reportError("onPlayerAltAction", error);
   }
@@ -263,7 +260,6 @@ onPlayerAltAction = (playerId, _x, _y, _z, _block, targetEId) => {
 onPlayerClick = (playerId, _wasAltClick, _x, _y, _z, _block, targetEId) => {
   try {
     if (npcs.handleNpcInteraction(playerId, targetEId)) return;
-    if (podium.handlePodiumInteraction(playerId, targetEId)) return;
 
     if (hasApi("isPlayerCrouching") && api.isPlayerCrouching(playerId)) {
       if (rolls.tryEquipHeldAura(playerId, false)) return;
@@ -372,7 +368,6 @@ doPeriodicSave = () => {
   try {
     events.saveEventState();
     market.saveMarketState();
-    podium.savePodiumState();
     for (const playerId of getOnlinePlayers()) {
       store.flushPlayer(playerId);
     }
@@ -385,7 +380,6 @@ onClose = () => {
   try {
     events.saveEventState();
     market.saveMarketState();
-    podium.savePodiumState();
     for (const playerId of getOnlinePlayers()) {
       store.flushPlayer(playerId);
     }
