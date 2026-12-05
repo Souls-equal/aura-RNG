@@ -37,7 +37,7 @@ Les positions sont sauvegardées automatiquement dans `LobbyDb`.
 | Action | Touche / Commande |
 | --- | --- |
 | Lancer un roll | Clic normal |
-| Activer / désactiver l'Auto-Roll | `F` ou `/aura autoroll` |
+| Activer / désactiver l'Auto-Roll (1 roll / 1.5 s) | `F` ou `/aura autoroll` |
 | Équiper l'aura tenue en main | `Sneak + Clic` ou `/aura equip` |
 | Ouvrir le Shop (Sell / Market / Options) | Touche Shop par défaut de Bloxd, `/aura sell`, `/aura market` ou `/aura options` |
 | Ouvrir Sell Shop via PNJ | Cliquer **Aura Broker** |
