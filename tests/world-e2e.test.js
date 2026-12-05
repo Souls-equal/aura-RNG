@@ -6,16 +6,20 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { getAuraByName } from "../src/data/auras.js";
+import { AURAS, getAuraByName } from "../src/data/auras.js";
 import { buildAuraItemAttributes } from "../src/core/inventory.js";
 import { getAuraBuyValue, getAuraSellValue } from "../src/core/pricing.js";
+import { BUDGET_MESSAGE, BUDGET_SIDEBAR, fitTextStyling, icon, measurePayload, sanitizeNameTag, t } from "../src/utils/text.js";
 import {
+  assertValidNameTagInfo,
   createWorldHarness,
   EMOJI_REGEX,
   extractColors,
   extractIcons,
   extractText,
   isPlainCssColor,
+  MAX_SHOP_ARG_BYTES,
+  MAX_TEXT_ARG_BYTES,
 } from "./support/harness.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -341,4 +345,67 @@ test("E2E : mode repli sans Currency API native, sélecteur Sell complet et pann
 
   // Vérifie qu'aucune tuile orpheline ne reste après vente totale et que `logs` est vide
   assert.deepEqual(h.logs, []);
+});
+
+test("E2E : garde-fous nameTagInfo (zéro icône) et pire cas taille CustomTextStyling (jamais Argument too large)", () => {
+  // Unitaires directs sur sanitizeNameTag & fitTextStyling
+  const cleaned = sanitizeNameTag({
+    content: [icon("Gold Coin"), { str: "Broker", style: { color: "#FDE047", fontWeight: "bold" } }],
+    subtitle: [icon("Astral Shard"), " ", t("Sub", "#CBD5E1")],
+    backgroundColor: "#0F172AD6",
+    border: { colour: "#FACC15", style: "glow", width: "2px", applyTo: "nametag" },
+    bogusKey: 123,
+  });
+  assertValidNameTagInfo(cleaned, "sanitizeNameTag");
+  assert.equal(cleaned.content.length, 1);
+  assert.equal(cleaned.content[0].str, "Broker");
+  assert.equal("bogusKey" in cleaned, false);
+
+  const huge = Array.from({ length: 80 }, (_, i) => t(`Segment_${i}_very_long_text `, "#CBD5E1", { fontSize: "12px" }));
+  const fitted = fitTextStyling(huge, BUDGET_MESSAGE);
+  assert.ok(measurePayload(fitted) <= BUDGET_MESSAGE);
+
+  // Scénario E2E pire cas : Omniverse équipée + Astral Sovereign la plus rare +
+  // Auto-Roll + événement Astral Convergence + 46 auras distinctes en sac + /aura help owner
+  const h = createWorldHarness({ customMath: makeSeededMath(9001) });
+  const inv46 = {};
+  for (let i = 0; i < 46; i++) {
+    const a = AURAS[AURAS.length - 1 - i];
+    inv46[i] = { name: a.block, amount: 99, attributes: buildAuraItemAttributes(a) };
+  }
+  const p = h.addPlayer("owner", { dbId: "owner-db-1", name: "VeryLongOwnerPlayerName", inventory: inv46 });
+  p.selectedSlot = 1; // Sol Invictus équipée, Omniverse en plus rare -> affiche aussi le bloc Best !
+  h.context.onPlayerPressedButton("owner", "equip");
+  h.context.playerCommand("owner", "/aura autoroll");
+  h.context.playerCommand("owner", "/aura event Astral Convergence");
+  h.context.playerCommand("owner", "/aura help");
+  h.stepTicks(45);
+  h.context.AuraRNG.openSell("owner");
+  h.context.AuraRNG.openMarket("owner");
+  h.context.AuraRNG.openOptions("owner");
+
+  // Aucune erreur (le harness lève en cas de nameTagInfo invalide ou argument > budget)
+  assert.deepEqual(h.logs, []);
+
+  // Vérifie explicitement la taille de RightInfoText et des items Shop
+  const rightInfoSize = JSON.stringify(p.clientOptions.get("RightInfoText")).length;
+  assert.ok(rightInfoSize <= BUDGET_SIDEBAR, `RightInfoText trop grand : ${rightInfoSize}`);
+  assert.ok(rightInfoSize <= MAX_TEXT_ARG_BYTES);
+
+  for (const cat of ["sell", "market", "options"]) {
+    for (const [key, spec] of h.getShopItems("owner", cat).entries()) {
+      const sz = JSON.stringify(spec).length;
+      assert.ok(sz <= MAX_SHOP_ARG_BYTES, `Shop ${cat}/${key} trop grand : ${sz}`);
+    }
+  }
+
+  // Vérifie le nameTagInfo du joueur et des 2 PNJ
+  assertValidNameTagInfo(p.settings.get("nameTagInfo"), "player");
+  const persons = Array.from(h.entities.values()).filter((e) => e.type === "Person");
+  assert.equal(persons.length, 2);
+  for (const npc of persons) {
+    const tag = npc.settings.get("nameTagInfo");
+    assert.ok(tag, `nameTagInfo manquant sur ${npc.name}`);
+    assertValidNameTagInfo(tag, npc.name);
+  }
 });

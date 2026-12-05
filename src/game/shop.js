@@ -45,7 +45,7 @@ import {
   formatNumber,
 } from "../utils/format.js";
 import { getOnlinePlayers, hasApi, reportError } from "../utils/safe.js";
-import { bold, icon, progressBar, sep, t, tag } from "../utils/text.js";
+import { bold, BUDGET_SHOP, fitTextStyling, icon, measurePayload, progressBar, sep, t, tag } from "../utils/text.js";
 import { applyMusicTrack, playSound, sendShopBanner } from "./hud.js";
 import * as market from "./market.js";
 import * as inv from "./playerInventory.js";
@@ -80,10 +80,32 @@ export function registerShopHooks(nextHooks) {
   hooks = { ...hooks, ...nextHooks };
 }
 
+function compactShopSpec(spec) {
+  if (!spec || typeof spec !== "object") return spec;
+  if (Array.isArray(spec.customTitle)) spec.customTitle = fitTextStyling(spec.customTitle, 260);
+  if (Array.isArray(spec.buyButtonText)) spec.buyButtonText = fitTextStyling(spec.buyButtonText, 240);
+  if (Array.isArray(spec.description)) spec.description = fitTextStyling(spec.description, 750);
+  if (measurePayload(spec) > BUDGET_SHOP && spec.userInput && Array.isArray(spec.userInput.dropdownOptions)) {
+    const opts = spec.userInput.dropdownOptions;
+    while (opts.length > 1 && measurePayload(spec) > BUDGET_SHOP) {
+      opts.pop();
+    }
+    if (spec.userInput.initialValue && !opts.includes(spec.userInput.initialValue)) {
+      spec.userInput.initialValue = opts[0];
+    }
+  }
+  if (measurePayload(spec) > BUDGET_SHOP && Array.isArray(spec.description)) {
+    const overflow = measurePayload(spec) - BUDGET_SHOP;
+    const descBudget = Math.max(80, measurePayload(spec.description) - overflow - 16);
+    spec.description = fitTextStyling(spec.description, descBudget);
+  }
+  return spec;
+}
+
 function setPlayerItem(playerId, categoryKey, itemKey, spec) {
   if (!hasApi("createShopItemForPlayer")) return false;
   try {
-    api.createShopItemForPlayer(playerId, categoryKey, itemKey, spec);
+    api.createShopItemForPlayer(playerId, categoryKey, itemKey, compactShopSpec(spec));
     return true;
   } catch (error) {
     reportError(`createShopItemForPlayer:${categoryKey}/${itemKey}`, error);
@@ -293,14 +315,17 @@ export function renderSellShop(playerId) {
       : [t("No Common or Uncommon auras to sell.", PALETTE.muted)],
   });
 
-  // Sélecteur complet (utile si le joueur possède plus de 24 auras différentes)
+  // Sélecteur complet (libellés courts au-delà de 20 types pour rester sous BUDGET_SHOP)
   const labelToName = new Map();
   const auraDropdown = [];
+  const compactLabels = ownedAuras.length > 20;
   for (let i = 0; i < ownedAuras.length; i++) {
     const aura = ownedAuras[i];
     const qty = summary.counts[aura.name] || 0;
     const unit = getAuraSellValue(aura);
-    const label = `${aura.name} (x${qty} - ${formatCompact(unit)} ea)`;
+    const label = compactLabels
+      ? `${aura.name} (x${qty})`
+      : `${aura.name} (x${qty} - ${formatCompact(unit)} ea)`;
     labelToName.set(label, aura.name);
     auraDropdown.push(label);
   }
@@ -316,7 +341,9 @@ export function renderSellShop(playerId) {
   const selectedAura = selectedName ? getAuraByName(selectedName) : null;
   const selectedQty = selectedAura ? summary.counts[selectedAura.name] || 0 : 0;
   const selectedLabel = selectedAura
-    ? `${selectedAura.name} (x${selectedQty} - ${formatCompact(getAuraSellValue(selectedAura))} ea)`
+    ? (compactLabels
+      ? `${selectedAura.name} (x${selectedQty})`
+      : `${selectedAura.name} (x${selectedQty} - ${formatCompact(getAuraSellValue(selectedAura))} ea)`)
     : "None";
 
   setPlayerItem(playerId, CAT_SELL, "select_aura", {

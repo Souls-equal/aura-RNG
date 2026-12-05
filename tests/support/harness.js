@@ -82,6 +82,72 @@ export function isPlainCssColor(value) {
   return false;
 }
 
+/** Vérifie qu'un objet `nameTagInfo` respecte strictement `ENTITY_SETTINGS.md`
+ *  (notamment : `content` et `subtitle` contiennent uniquement des `StyledText`
+ *  avec `str: string`, JAMAIS d'icône `{ icon }`). */
+export function assertValidNameTagInfo(info, label = "nameTagInfo") {
+  if (!info || typeof info !== "object" || Array.isArray(info)) {
+    throw new Error(`${label}: doit être un objet`);
+  }
+  const allowedKeys = new Set([
+    "backgroundColor",
+    "content",
+    "subtitle",
+    "subtitleBackgroundColor",
+    "minLighting",
+    "healthbar",
+    "border",
+  ]);
+  for (const key of Object.keys(info)) {
+    if (!allowedKeys.has(key)) throw new Error(`${label}: clé non documentée "${key}"`);
+  }
+  for (const field of ["content", "subtitle"]) {
+    if (!(field in info)) continue;
+    const arr = info[field];
+    if (!Array.isArray(arr)) throw new Error(`${label}.${field}: doit être un tableau StyledText[]`);
+    for (let i = 0; i < arr.length; i++) {
+      const part = arr[i];
+      if (!part || typeof part !== "object" || typeof part.str !== "string") {
+        throw new Error(`${label}.${field}[${i}]: attendu { str: string }, reçu ${JSON.stringify(part)}`);
+      }
+      if ("icon" in part) {
+        throw new Error(`${label}.${field}[${i}]: les icônes { icon } sont interdites dans nameTagInfo`);
+      }
+      if (part.style && part.style.color && !isPlainCssColor(part.style.color)) {
+        throw new Error(`${label}.${field}[${i}]: couleur invalide "${part.style.color}"`);
+      }
+    }
+  }
+  if (info.backgroundColor && !isPlainCssColor(info.backgroundColor)) {
+    throw new Error(`${label}.backgroundColor invalide: "${info.backgroundColor}"`);
+  }
+  if (info.subtitleBackgroundColor && !isPlainCssColor(info.subtitleBackgroundColor)) {
+    throw new Error(`${label}.subtitleBackgroundColor invalide: "${info.subtitleBackgroundColor}"`);
+  }
+  if (info.border !== undefined) {
+    if (!info.border || typeof info.border !== "object" || !isPlainCssColor(info.border.colour)) {
+      throw new Error(`${label}.border invalide: ${JSON.stringify(info.border)}`);
+    }
+    if (info.border.style && !["solid", "glow", "double"].includes(info.border.style)) {
+      throw new Error(`${label}.border.style invalide: "${info.border.style}"`);
+    }
+    if (info.border.applyTo && !["both", "nametag", "healthbar"].includes(info.border.applyTo)) {
+      throw new Error(`${label}.border.applyTo invalide: "${info.border.applyTo}"`);
+    }
+  }
+}
+
+export const MAX_TEXT_ARG_BYTES = 1400;
+export const MAX_SHOP_ARG_BYTES = 1450;
+
+function checkArgSize(label, value, maxBytes = MAX_TEXT_ARG_BYTES) {
+  if (value === null || value === undefined) return;
+  const size = JSON.stringify(value).length;
+  if (size > maxBytes) {
+    throw new Error(`InternalError: Argument too large (${label}: ${size} > ${maxBytes})`);
+  }
+}
+
 function sameAttributes(a, b) {
   return JSON.stringify(a || {}) === JSON.stringify(b || {});
 }
@@ -275,7 +341,7 @@ export function createWorldHarness(options = {}) {
       shopCategories.set(catKey, structuredClone(config));
     },
     createShopItemForPlayer: (id, catKey, itemKey, spec) => {
-      // Simule la mutation en place de `spec` documentée par Bloxd
+      checkArgSize(`shop:${catKey}/${itemKey}`, spec, MAX_SHOP_ARG_BYTES);
       const stored = structuredClone(spec);
       ensurePlayerShop(id, catKey).set(itemKey, stored);
     },
@@ -286,30 +352,45 @@ export function createWorldHarness(options = {}) {
       openShopCalls.push({ playerId: id, toggle, categoryKey: catKey });
     },
     sendOverShopInfo: (id, info) => {
+      checkArgSize("sendOverShopInfo", info, MAX_TEXT_ARG_BYTES);
       shopBanners.push({ playerId: id, info: structuredClone(info) });
     },
 
     // UI & Client options
     setClientOption: (id, key, val) => {
+      checkArgSize(`clientOption:${key}`, val, MAX_TEXT_ARG_BYTES);
       const p = getPlayerOrThrow(id);
       p.clientOptions.set(key, structuredClone(val));
     },
     setClientOptions: (id, map) => {
+      checkArgSize("clientOptions", map, MAX_TEXT_ARG_BYTES);
       const p = getPlayerOrThrow(id);
       for (const [k, v] of Object.entries(map)) {
         p.clientOptions.set(k, structuredClone(v));
       }
     },
     setTargetedPlayerSettingForEveryone: (eId, key, val) => {
+      checkArgSize(`entitySetting:${key}`, val, MAX_TEXT_ARG_BYTES);
+      if (key === "nameTagInfo" && val !== null) {
+        assertValidNameTagInfo(val, `nameTagInfo(${eId})`);
+      }
       const target = players.get(eId) || entities.get(eId);
       if (target) target.settings.set(key, structuredClone(val));
     },
-    sendMessage: (id, msg) => { messages.push({ playerId: id, msg: structuredClone(msg) }); },
-    broadcastMessage: (msg) => { broadcasts.push(structuredClone(msg)); },
+    sendMessage: (id, msg) => {
+      checkArgSize("sendMessage", msg, MAX_TEXT_ARG_BYTES);
+      messages.push({ playerId: id, msg: structuredClone(msg) });
+    },
+    broadcastMessage: (msg) => {
+      checkArgSize("broadcastMessage", msg, MAX_TEXT_ARG_BYTES);
+      broadcasts.push(structuredClone(msg));
+    },
     sendFlyingMiddleMessage: (id, msg, dist) => {
+      checkArgSize("sendFlyingMiddleMessage", msg, MAX_TEXT_ARG_BYTES);
       messages.push({ playerId: id, flying: true, dist, msg: structuredClone(msg) });
     },
     queueMiddleTextUpper: (id, msg, duration) => {
+      checkArgSize("queueMiddleTextUpper", msg, MAX_TEXT_ARG_BYTES);
       messages.push({ playerId: id, upper: true, duration, msg: structuredClone(msg) });
     },
     initiateMiddleScreenBar: () => {},

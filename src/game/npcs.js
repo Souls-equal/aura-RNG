@@ -19,7 +19,7 @@
 import { DEFAULT_NPCS, NPC_CONFIG, PALETTE } from "../config.js";
 import { formatDuration } from "../utils/format.js";
 import { getNow, hasApi, reportError } from "../utils/safe.js";
-import { bold, icon, t } from "../utils/text.js";
+import { bold, fitTextStyling, icon, sanitizeNameTag, t } from "../utils/text.js";
 import { playNpcAmbientRing } from "./auraShapes.js";
 import { playSound, showDialogue } from "./hud.js";
 import * as market from "./market.js";
@@ -118,30 +118,28 @@ function isChunkLoadedAt(pos) {
 
 function applyNpcNameTag(eId, def, subtitleOverride = null) {
   if (!hasApi("setTargetedPlayerSettingForEveryone")) return;
+  const roleLabel = def.id === "sell" ? "[SELL] " : "[MARKET] ";
   const subtitle = subtitleOverride || [t(def.subtitle, PALETTE.soft)];
+  // `nameTagInfo` attend strictement `StyledText[]` (aucun `{ icon }`).
+  const tagInfo = sanitizeNameTag({
+    content: [
+      bold(roleLabel, def.tagColor),
+      bold(def.name, PALETTE.text),
+    ],
+    subtitle,
+    backgroundColor: PALETTE.panelDark,
+    subtitleBackgroundColor: PALETTE.panelSub,
+    healthbar: { display: "never" },
+    border: {
+      colour: def.borderColor,
+      style: "glow",
+      width: "2px",
+      applyTo: "nametag",
+    },
+  });
+  if (!tagInfo) return;
   try {
-    api.setTargetedPlayerSettingForEveryone(
-      eId,
-      "nameTagInfo",
-      {
-        content: [
-          icon(def.promptIcon),
-          t(" ", PALETTE.text),
-          bold(def.name, def.tagColor),
-        ],
-        subtitle,
-        backgroundColor: PALETTE.panelDark,
-        subtitleBackgroundColor: PALETTE.panelSub,
-        healthbar: { display: "never" },
-        border: {
-          colour: def.borderColor,
-          style: "glow",
-          width: "2px",
-          applyTo: "nametag",
-        },
-      },
-      true,
-    );
+    api.setTargetedPlayerSettingForEveryone(eId, "nameTagInfo", tagInfo, true);
   } catch (error) {
     reportError("npcNameTag:" + def.id, error);
   }
@@ -163,7 +161,7 @@ function configureNpcEntity(eId, def, placement) {
       api.setTargetedPlayerSettingForEveryone(
         eId,
         "interactionPrompt",
-        [icon(def.promptIcon), t(" ", PALETTE.text), bold(def.promptLabel, def.promptColor)],
+        fitTextStyling([icon(def.promptIcon), " ", bold(def.promptLabel, def.promptColor)], 400),
         true,
       );
     } catch (error) {
@@ -321,7 +319,7 @@ export function refreshMarketNpcSubtitle() {
   lastMarketLabel = label;
   const def = DEFAULT_NPCS.market;
   applyNpcNameTag(eId, def, [
-    t("6 random auras  |  Restock: ", PALETTE.soft),
+    t("6 random auras | Restock: ", PALETTE.soft),
     bold(label, PALETTE.market),
   ]);
 }
