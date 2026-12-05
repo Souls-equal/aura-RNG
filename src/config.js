@@ -81,6 +81,11 @@ export const SHOP_CATEGORIES = {
     title: "Sell",
     sortPriority: 100,
   },
+  upgrades: {
+    key: "upgrades",
+    title: "Upgrades",
+    sortPriority: 95,
+  },
   market: {
     key: "market",
     title: "Aura Market",
@@ -278,5 +283,7 @@ export const DB_KEYS = {
   meshEnabled: "aura_mesh_fx",
   musicId: "aura_music_id",
   autoRoll: "aura_autoroll",
+  upgrades: "aura_upgrades_v1",
+  autoSellCap: "aura_autosell_cap",
   currencyMigrated: "aura_currency_migrated_v1",
 };

@@ -8,8 +8,10 @@
  * API publique exposée sur `globalThis.AuraRNG` pour les Code Blocks du monde :
  *   AuraRNG.roll(playerId)               -> ajoute un roll en file
  *   AuraRNG.openSell(playerId)           -> ouvre le shop "Sell"
+ *   AuraRNG.openUpgrades(playerId)       -> ouvre le shop "Upgrades"
  *   AuraRNG.openMarket(playerId)         -> ouvre le shop périodique "Aura Market"
  *   AuraRNG.openOptions(playerId)        -> ouvre le menu "Options"
+ *   AuraRNG.getUpgradeLevels(playerId)   -> niveaux d'améliorations du joueur
  *   AuraRNG.restockMarket()              -> force une rotation des 6 auras
  *   AuraRNG.startEvent(nameOrNull)       -> lance un événement mondial
  *   AuraRNG.endEvent()                   -> termine l'événement actif
@@ -131,7 +133,8 @@ tick = () => {
         const playerId = players[(i + offset) % players.length];
         const aura = store.getEquippedAura(playerId);
         if (!aura) continue;
-        auraShapes.renderAuraFrame(playerId, aura, timeSec, players.length);
+        const sizeMult = store.getAuraSizeMultiplier(playerId);
+        auraShapes.renderAuraFrame(playerId, aura, timeSec, players.length, sizeMult);
       }
     }
   } catch (error) {
@@ -398,8 +401,10 @@ onClose = () => {
 globalThis.AuraRNG = {
   roll: (playerId) => rolls.enqueueRoll(playerId),
   openSell: (playerId) => shop.openCategoryForPlayer(playerId, shop.CAT_SELL),
+  openUpgrades: (playerId) => shop.openCategoryForPlayer(playerId, shop.CAT_UPGRADES),
   openMarket: (playerId) => shop.openCategoryForPlayer(playerId, shop.CAT_MARKET),
   openOptions: (playerId) => shop.openCategoryForPlayer(playerId, shop.CAT_OPTIONS),
+  getUpgradeLevels: (playerId) => store.getUpgradeLevels(playerId),
   restockMarket: () => {
     const next = market.restockMarket(true);
     shop.refreshMarketForAll();

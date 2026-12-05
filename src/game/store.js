@@ -8,6 +8,12 @@
 
 import { CURRENCY, DB_KEYS, MUSIC_TRACKS } from "../config.js";
 import { AURAS, getAuraByName } from "../data/auras.js";
+import {
+  clampUpgradeLevel,
+  getUpgradeValue,
+  packUpgradeLevels,
+  unpackUpgradeLevels,
+} from "../core/upgrades.js";
 import { hasApi, reportError } from "../utils/safe.js";
 
 /** Joueurs pour lesquels `api.setCurrency` est actif dans cette session. */
@@ -16,6 +22,10 @@ const currencyActive = new Set();
 const discoveredCache = new Map();
 /** Cache mémoire des soldes pour la synchro post-achat Shop. */
 const moneyCache = new Map();
+/** Cache mémoire des niveaux d'améliorations (`playerId -> { autoroll, luck, ... }`). */
+const upgradesCache = new Map();
+/** Cache mémoire du palier actif d'Auto-Sell (`0` = Off, sinon `1..unlocked`). */
+const autoSellCapCache = new Map();
 /** Cache des préférences en session. */
 const autoRollSet = new Set();
 /** Listeners optionnels appelés pour synchroniser les podiums serveur. */
@@ -287,10 +297,14 @@ export function setMusicTrackId(playerId, trackId) {
 }
 
 export function isAutoRollEnabled(playerId) {
-  return autoRollSet.has(playerId);
+  return isAutoRollUnlocked(playerId) && autoRollSet.has(playerId);
 }
 
 export function setAutoRollEnabled(playerId, enabled) {
+  if (enabled && !isAutoRollUnlocked(playerId)) {
+    autoRollSet.delete(playerId);
+    return false;
+  }
   if (enabled) autoRollSet.add(playerId);
   else autoRollSet.delete(playerId);
   writePlayerDb(playerId, DB_KEYS.autoRoll, enabled ? 1 : 0);
@@ -298,10 +312,106 @@ export function setAutoRollEnabled(playerId, enabled) {
 }
 
 export function loadAutoRollPreference(playerId) {
+  if (!isAutoRollUnlocked(playerId)) {
+    autoRollSet.delete(playerId);
+    return false;
+  }
   const saved = readPlayerDb(playerId, DB_KEYS.autoRoll, 0);
   if (saved === 1 || saved === "1") autoRollSet.add(playerId);
   else autoRollSet.delete(playerId);
   return autoRollSet.has(playerId);
+}
+
+// =========================================================================
+// AMÉLIORATIONS PERMANENTES (`Upgrades` shop, PlayerDb)
+// =========================================================================
+
+export function getUpgradeLevels(playerId) {
+  if (!upgradesCache.has(playerId)) {
+    const raw = readPlayerDb(playerId, DB_KEYS.upgrades, "");
+    upgradesCache.set(playerId, unpackUpgradeLevels(raw));
+  }
+  return { ...upgradesCache.get(playerId) };
+}
+
+export function getUpgradeLevel(playerId, upgradeId) {
+  const levels = upgradesCache.get(playerId) || getUpgradeLevels(playerId);
+  return clampUpgradeLevel(upgradeId, levels[upgradeId]);
+}
+
+export function setUpgradeLevel(playerId, upgradeId, nextLevel) {
+  const current = getUpgradeLevels(playerId);
+  const clamped = clampUpgradeLevel(upgradeId, nextLevel);
+  current[upgradeId] = clamped;
+  upgradesCache.set(playerId, current);
+  const packed = packUpgradeLevels(current);
+  if (packed) writePlayerDb(playerId, DB_KEYS.upgrades, packed);
+  else removePlayerDb(playerId, DB_KEYS.upgrades);
+  if (upgradeId === "autoroll" && clamped <= 0) {
+    autoRollSet.delete(playerId);
+  }
+  if (upgradeId === "autosell") {
+    const prevCap = getAutoSellActiveLevel(playerId);
+    if (clamped <= 0 || clamped > prevCap) {
+      setAutoSellActiveLevel(playerId, clamped);
+    }
+  }
+  return clamped;
+}
+
+export function isAutoRollUnlocked(playerId) {
+  return getUpgradeLevel(playerId, "autoroll") >= 1;
+}
+
+export function getAutoRollIntervalMs(playerId) {
+  const lvl = getUpgradeLevel(playerId, "autoroll");
+  return lvl >= 1 ? getUpgradeValue("autoroll", lvl) : 0;
+}
+
+export function getUpgradeLuckMultiplier(playerId) {
+  return getUpgradeValue("luck", getUpgradeLevel(playerId, "luck"));
+}
+
+export function getGoldMultiplier(playerId) {
+  return getUpgradeValue("gold", getUpgradeLevel(playerId, "gold"));
+}
+
+export function getAuraSizeMultiplier(playerId) {
+  return getUpgradeValue("size", getUpgradeLevel(playerId, "size"));
+}
+
+export function getManualRollSpeedMultiplier(playerId) {
+  return getUpgradeValue("rollspeed", getUpgradeLevel(playerId, "rollspeed"));
+}
+
+export function getPitySpeedMultiplier(playerId) {
+  return getUpgradeValue("pity", getUpgradeLevel(playerId, "pity"));
+}
+
+export function getDoubleRollChance(playerId) {
+  return getUpgradeValue("double", getUpgradeLevel(playerId, "double"));
+}
+
+export function getAutoSellActiveLevel(playerId) {
+  const unlocked = getUpgradeLevel(playerId, "autosell");
+  if (unlocked <= 0) return 0;
+  if (!autoSellCapCache.has(playerId)) {
+    const raw = readPlayerDb(playerId, DB_KEYS.autoSellCap, null);
+    const n = raw === null || raw === "" ? unlocked : Math.floor(Number(raw));
+    const clean = Number.isFinite(n) ? Math.max(0, Math.min(unlocked, n)) : unlocked;
+    autoSellCapCache.set(playerId, clean);
+  }
+  return Math.min(unlocked, autoSellCapCache.get(playerId));
+}
+
+export function setAutoSellActiveLevel(playerId, level) {
+  const unlocked = getUpgradeLevel(playerId, "autosell");
+  const n = Math.floor(Number(level) || 0);
+  const clean = Math.max(0, Math.min(unlocked, n));
+  autoSellCapCache.set(playerId, clean);
+  if (unlocked > 0) writePlayerDb(playerId, DB_KEYS.autoSellCap, clean);
+  else removePlayerDb(playerId, DB_KEYS.autoSellCap);
+  return clean;
 }
 
 // =========================================================================
@@ -400,6 +510,11 @@ export function getPlayerStats(playerId) {
     meshFx: isMeshFxEnabled(playerId),
     musicId: getMusicTrackId(playerId),
     autoRoll: isAutoRollEnabled(playerId),
+    autoRollUnlocked: isAutoRollUnlocked(playerId),
+    autoRollIntervalMs: getAutoRollIntervalMs(playerId),
+    autoSellUnlocked: getUpgradeLevel(playerId, "autosell"),
+    autoSellActive: getAutoSellActiveLevel(playerId),
+    upgrades: getUpgradeLevels(playerId),
   };
 }
 
@@ -418,5 +533,7 @@ export function forgetPlayer(playerId) {
   currencyActive.delete(playerId);
   discoveredCache.delete(playerId);
   moneyCache.delete(playerId);
+  upgradesCache.delete(playerId);
+  autoSellCapCache.delete(playerId);
   autoRollSet.delete(playerId);
 }

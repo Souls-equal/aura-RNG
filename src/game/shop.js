@@ -35,12 +35,23 @@ import {
 import { AURAS, getAuraByName } from "../data/auras.js";
 import { getTierById, getTierMaxChanceExclusive, TIERS } from "../data/tiers.js";
 import { buildQuantityOptions, parseQuantityInput } from "../core/inventory.js";
-import { getAuraBuyValue, getAuraSellValue, SELL_FORMULA_LABEL } from "../core/pricing.js";
+import { getAuraBuyValue, getAuraSellValue, getEffectiveSellValue, SELL_FORMULA_LABEL } from "../core/pricing.js";
+import {
+  buildAutoSellOptions,
+  getAutoSellLabel,
+  getUpgradeCost,
+  getUpgradeDef,
+  getUpgradeMaxLevel,
+  getUpgradeValue,
+  parseAutoSellOption,
+  UPGRADES,
+} from "../core/upgrades.js";
 import {
   formatChance,
   formatChanceShort,
   formatCompact,
   formatDuration,
+  formatMult,
   formatNumber,
 } from "../utils/format.js";
 import { getOnlinePlayers, hasApi, reportError } from "../utils/safe.js";
@@ -51,11 +62,13 @@ import * as inv from "./playerInventory.js";
 import * as store from "./store.js";
 
 export const CAT_SELL = SHOP_CATEGORIES.sell.key;
+export const CAT_UPGRADES = SHOP_CATEGORIES.upgrades.key;
 export const CAT_MARKET = SHOP_CATEGORIES.market.key;
 export const CAT_OPTIONS = SHOP_CATEGORIES.options.key;
 
 const DIRECT_TILE_PREFIX = "sell_direct_";
 const MARKET_SLOT_PREFIX = "market_slot_";
+const UPGRADE_TILE_PREFIX = "upg_";
 
 /** Nombre de tuiles directes actuellement rendues par joueur. */
 const renderedDirectTiles = new Map();
@@ -127,7 +140,7 @@ function hidePlayerItem(playerId, categoryKey, itemKey) {
   });
 }
 
-/** Configure les 3 catégories globales du Shop. */
+/** Configure les 4 catégories globales du Shop (Sell, Upgrades, Aura Market, Options). */
 export function ensureCategories() {
   if (categoriesConfigured) return;
   if (!hasApi("configureShopCategory")) return;
@@ -138,6 +151,14 @@ export function ensureCategories() {
       description: [
         icon("Gold Coin"),
         t(" Sell your auras for Coins.", PALETTE.soft),
+      ],
+    });
+    api.configureShopCategory(CAT_UPGRADES, {
+      customTitle: SHOP_CATEGORIES.upgrades.title,
+      sortPriority: SHOP_CATEGORIES.upgrades.sortPriority,
+      description: [
+        icon("fa-solid fa-arrow-up", PALETTE.success),
+        t(" Unlock Auto-Roll, Luck, Auto-Sell, Gold and more!", PALETTE.soft),
       ],
     });
     api.configureShopCategory(CAT_MARKET, {
@@ -153,7 +174,7 @@ export function ensureCategories() {
       sortPriority: SHOP_CATEGORIES.options.sortPriority,
       description: [
         icon("fa-solid fa-gear", PALETTE.brand),
-        t(" Auto-Roll, 3D effects, music, and stats.", PALETTE.soft),
+        t(" Auto-Roll, Auto-Sell, 3D effects, music, and stats.", PALETTE.soft),
       ],
     });
     categoriesConfigured = true;
@@ -166,6 +187,7 @@ export function ensureCategories() {
 export function openCategoryForPlayer(playerId, categoryKey) {
   ensureCategories();
   if (categoryKey === CAT_SELL) renderSellShop(playerId);
+  else if (categoryKey === CAT_UPGRADES) renderUpgradesShop(playerId);
   else if (categoryKey === CAT_MARKET) renderMarketShop(playerId);
   else if (categoryKey === CAT_OPTIONS) renderOptionsShop(playerId);
   else renderAllShopsForPlayer(playerId);
@@ -183,6 +205,7 @@ export function openCategoryForPlayer(playerId, categoryKey) {
 export function renderAllShopsForPlayer(playerId) {
   ensureCategories();
   renderSellShop(playerId);
+  renderUpgradesShop(playerId);
   renderMarketShop(playerId);
   renderOptionsShop(playerId);
 }
@@ -247,16 +270,19 @@ export function renderSellShop(playerId) {
   // Calcule doublons, total vendable (hors 1 copie équipée) & aperçu du palier choisi
   let dupCount = 0;
   let dupValue = 0;
+  const goldMult = store.getGoldMultiplier(playerId);
   let totalSellable = 0;
+  let totalBagValue = 0;
   let lowCount = 0;
   let lowValue = 0;
   for (let i = 0; i < ownedAuras.length; i++) {
     const aura = ownedAuras[i];
     const qty = summary.counts[aura.name] || 0;
-    const unit = getAuraSellValue(aura);
+    const unit = getEffectiveSellValue(aura, goldMult);
     const keep = equippedName === aura.name ? 1 : 0;
     const sellable = Math.max(0, qty - keep);
     totalSellable += sellable;
+    totalBagValue += qty * unit;
     if (qty > 1) {
       dupCount += qty - 1;
       dupValue += (qty - 1) * unit;
@@ -268,10 +294,10 @@ export function renderSellShop(playerId) {
   }
 
   // Carte Guide & Formule
-  const ex10 = getAuraSellValue({ chance: 10 });
-  const ex100 = getAuraSellValue({ chance: 100 });
-  const ex1000 = getAuraSellValue({ chance: 1000 });
-  const ex100k = getAuraSellValue({ chance: 100000 });
+  const ex10 = getEffectiveSellValue({ chance: 10 }, goldMult);
+  const ex100 = getEffectiveSellValue({ chance: 100 }, goldMult);
+  const ex1000 = getEffectiveSellValue({ chance: 1000 }, goldMult);
+  const ex100k = getEffectiveSellValue({ chance: 100000 }, goldMult);
 
   setPlayerItem(playerId, CAT_SELL, "sell_guide", {
     image: "Book",
@@ -280,13 +306,13 @@ export function renderSellShop(playerId) {
     buyButtonText: [icon("fa-solid fa-circle-info", PALETTE.brand), t(" Info", PALETTE.soft)],
     customTitle: [icon("Gold Coin"), bold(" How Prices Work", PALETTE.gold)],
     description: [
-      bold(SELL_FORMULA_LABEL + "\n", PALETTE.brand),
+      bold(SELL_FORMULA_LABEL + (goldMult > 1 ? " (" + formatMult(goldMult) + " Gold)" : "") + "\n", PALETTE.brand),
       t("1/10 = ", PALETTE.muted), t(formatNumber(ex10) + "  |  ", PALETTE.gold),
       t("1/100 = ", PALETTE.muted), t(formatNumber(ex100) + "\n", PALETTE.gold),
       t("1/1,000 = ", PALETTE.muted), t(formatNumber(ex1000) + "  |  ", PALETTE.gold),
       t("1/100K = ", PALETTE.muted), t(formatCompact(ex100k) + "\n", PALETTE.gold),
       t("Your bag: ", PALETTE.muted),
-      bold(formatNumber(summary.totalValue) + " Coins", PALETTE.gold),
+      bold(formatNumber(totalBagValue) + " Coins", PALETTE.gold),
       t(" (" + formatNumber(summary.totalCount) + " auras)", PALETTE.soft),
     ],
   });
@@ -394,7 +420,7 @@ export function renderSellShop(playerId) {
   });
 
   const qtyOptions = buildQuantityOptions(selectedQty);
-  const unitSelected = selectedAura ? getAuraSellValue(selectedAura) : 0;
+  const unitSelected = selectedAura ? getEffectiveSellValue(selectedAura, goldMult) : 0;
   setPlayerItem(playerId, CAT_SELL, "sell_confirm", {
     image: "Gold Coin",
     sortPriority: 920,
@@ -429,7 +455,7 @@ export function renderSellShop(playerId) {
   for (let i = 0; i < visibleCount; i++) {
     const aura = ownedAuras[i];
     const qty = summary.counts[aura.name] || 0;
-    const unit = getAuraSellValue(aura);
+    const unit = getEffectiveSellValue(aura, goldMult);
     const tier = getTierById(aura.tier);
     const isEquipped = equippedName === aura.name;
     const options = buildQuantityOptions(qty);
@@ -573,6 +599,101 @@ export function tickOpenMarketTimers() {
 }
 
 // =========================================================================
+// 2b. CATÉGORIE "UPGRADES" (améliorations permanentes)
+// =========================================================================
+
+export function renderUpgradesShop(playerId) {
+  ensureCategories();
+  const levels = store.getUpgradeLevels(playerId);
+  const balance = store.getPlayerMoney(playerId);
+  const useNativeCurrency = store.isNativeCurrencyActive(playerId);
+
+  let totalLvl = 0;
+  let maxTotalLvl = 0;
+  for (const def of UPGRADES) {
+    totalLvl += levels[def.id] || 0;
+    maxTotalLvl += def.costs.length;
+  }
+
+  setPlayerItem(playerId, CAT_UPGRADES, "upg_info", {
+    image: "Block of Emerald",
+    sortPriority: 1000,
+    canBuy: false,
+    buyButtonText: totalLvl + "/" + maxTotalLvl,
+    customTitle: [icon("fa-solid fa-arrow-up", PALETTE.success), bold(" Permanent Upgrades", PALETTE.success)],
+    description: [
+      t("Spend Coins to power up forever!\n", PALETTE.soft),
+      t("Your Coins: ", PALETTE.muted),
+      bold(formatNumber(balance) + "\n", PALETTE.gold),
+      progressBar(totalLvl / Math.max(1, maxTotalLvl), PALETTE.success, PALETTE.goldStrong),
+    ],
+  });
+
+  for (const def of UPGRADES) {
+    const lvl = levels[def.id] || 0;
+    const maxLvl = def.costs.length;
+    const isMax = lvl >= maxLvl;
+    const nextCost = getUpgradeCost(def.id, lvl);
+    const curVal = getUpgradeValue(def.id, lvl);
+    const curLabel = def.formatValue(lvl, curVal);
+    const nextLabel = isMax ? "MAX" : def.formatValue(lvl + 1, getUpgradeValue(def.id, lvl + 1));
+    const affordable = !isMax && balance >= nextCost;
+    const isLockedAutoRoll = def.id === "autoroll" && lvl === 0;
+
+    const desc = [
+      t(def.shortDesc + "\n", PALETTE.soft),
+      t("Level: ", PALETTE.muted),
+      bold(lvl + " / " + maxLvl, isMax ? PALETTE.gold : PALETTE.text),
+      t("  |  ", PALETTE.divider),
+      isMax
+        ? bold(curLabel + " (MAX)", PALETTE.gold)
+        : bold(curLabel + " -> " + nextLabel, def.color),
+      t("\n", PALETTE.text),
+      progressBar(lvl / Math.max(1, maxLvl), def.color, PALETTE.goldStrong),
+    ];
+
+    if (!isMax) {
+      desc.push(
+        t("\nCost: ", PALETTE.muted),
+        icon("Gold Coin"),
+        bold(" " + formatNumber(nextCost) + " Coins", affordable ? PALETTE.gold : PALETTE.error),
+      );
+    }
+
+    const spec = {
+      image: def.image,
+      sortPriority: def.sortPriority,
+      canBuy: !isMax && (useNativeCurrency || affordable),
+      isSelected: isMax,
+      customTitle: [
+        icon(isLockedAutoRoll ? "fa-solid fa-lock" : def.icon, isLockedAutoRoll ? PALETTE.warn : def.color),
+        bold(" " + def.name + " ", PALETTE.text),
+        bold("LVL " + lvl, isMax ? PALETTE.gold : def.color),
+      ],
+      description: desc,
+      buyButtonText: isMax
+        ? [icon("fa-solid fa-circle-check", PALETTE.gold), bold(" MAX", PALETTE.gold)]
+        : isLockedAutoRoll
+          ? "Unlock (" + formatCompact(nextCost) + ")"
+          : "Buy (" + formatCompact(nextCost) + ")",
+    };
+
+    if (!isMax && useNativeCurrency) {
+      spec.currency = CURRENCY.id;
+      spec.cost = nextCost;
+    }
+
+    if (isLockedAutoRoll) {
+      spec.badge = { text: "UNLOCK", type: "new" };
+    } else if (isMax) {
+      spec.badge = { text: "MAX", type: "lucky" };
+    }
+
+    setPlayerItem(playerId, CAT_UPGRADES, UPGRADE_TILE_PREFIX + def.id, spec);
+  }
+}
+
+// =========================================================================
 // 3. CATÉGORIE "OPTIONS"
 // =========================================================================
 
@@ -607,20 +728,64 @@ export function renderOptionsShop(playerId) {
   // Retire l'ancienne tuile `opt_scale` si un client l'avait encore en cache
   hidePlayerItem(playerId, CAT_OPTIONS, "opt_scale");
 
-  // Auto-Roll
+  // Auto-Roll (verrouillé tant que non acheté dans Upgrades)
+  const autoRollUnlockCost = getUpgradeCost("autoroll", 0) || 60;
+  const autoSec = stats.autoRollIntervalMs > 0
+    ? (stats.autoRollIntervalMs / 1000).toFixed(2).replace(/0$/, "") + "s"
+    : "1.5s";
   setPlayerItem(playerId, CAT_OPTIONS, "opt_autoroll", {
-    image: "Lucky Clover",
+    image: "Gold Clock",
     sortPriority: 920,
     canBuy: true,
     isSelected: stats.autoRoll,
-    customTitle: [icon("fa-solid fa-arrows-rotate", stats.autoRoll ? PALETTE.success : PALETTE.soft), bold(" Auto-Roll", PALETTE.text)],
-    description: [
-      t("Rolls for you every 1.5s (or press F).\n", PALETTE.soft),
-      t("Now: ", PALETTE.muted),
-      bold(stats.autoRoll ? "ON" : "OFF", stats.autoRoll ? PALETTE.success : PALETTE.muted),
+    customTitle: [
+      icon(stats.autoRollUnlocked ? "fa-solid fa-arrows-rotate" : "fa-solid fa-lock",
+        stats.autoRoll ? PALETTE.success : stats.autoRollUnlocked ? PALETTE.soft : PALETTE.warn),
+      bold(" Auto-Roll", PALETTE.text),
     ],
-    buyButtonText: stats.autoRoll ? "Turn Off" : "Turn On",
+    description: stats.autoRollUnlocked
+      ? [
+          t("Rolls for you every " + autoSec + " (or press F).\n", PALETTE.soft),
+          t("Now: ", PALETTE.muted),
+          bold(stats.autoRoll ? "ON" : "OFF", stats.autoRoll ? PALETTE.success : PALETTE.muted),
+        ]
+      : [
+          t("Buy Auto-Roll in the ", PALETTE.warn),
+          bold("Upgrades", PALETTE.gold),
+          t(" shop first (" + formatNumber(autoRollUnlockCost) + " Coins).", PALETTE.warn),
+        ],
+    buyButtonText: !stats.autoRollUnlocked ? "Locked" : stats.autoRoll ? "Turn Off" : "Turn On",
   });
+
+  // Auto-Sell filter (visible/réglable dès que le joueur a acheté Auto-Sell LVL 1+)
+  if (stats.autoSellUnlocked >= 1) {
+    const capOpts = buildAutoSellOptions(stats.autoSellUnlocked);
+    const activeLabel = getAutoSellLabel(stats.autoSellActive);
+    setPlayerItem(playerId, CAT_OPTIONS, "opt_autosell", {
+      image: "Block of Gold",
+      sortPriority: 910,
+      canBuy: true,
+      isSelected: stats.autoSellActive > 0,
+      customTitle: [
+        icon("fa-solid fa-recycle", stats.autoSellActive > 0 ? PALETTE.gold : PALETTE.muted),
+        bold(" Auto-Sell Filter", PALETTE.text),
+      ],
+      description: [
+        t("Pick which rolled auras sell right away.\n", PALETTE.soft),
+        t("Now: ", PALETTE.muted),
+        bold(activeLabel, stats.autoSellActive > 0 ? PALETTE.gold : PALETTE.muted),
+      ],
+      userInput: {
+        type: "dropdown",
+        dropdownOptions: capOpts,
+        initialValue: activeLabel,
+        autoSubmit: false,
+      },
+      buyButtonText: "Set",
+    });
+  } else {
+    hidePlayerItem(playerId, CAT_OPTIONS, "opt_autosell");
+  }
 
   // Ornements 3D (Epic+)
   setPlayerItem(playerId, CAT_OPTIONS, "opt_mesh", {
@@ -700,7 +865,8 @@ function executeSellAura(playerId, auraName, rawQtyInput) {
     return;
   }
 
-  const earned = removed * getAuraSellValue(aura);
+  const goldMult = store.getGoldMultiplier(playerId);
+  const earned = removed * getEffectiveSellValue(aura, goldMult);
   store.addPlayerMoney(playerId, earned, true);
   playSound(playerId, "tillPurchase", 0.65, 1.05);
 
@@ -713,13 +879,15 @@ function executeSellAura(playerId, auraName, rawQtyInput) {
   ]);
 
   renderSellShop(playerId);
+  renderUpgradesShop(playerId);
   renderMarketShop(playerId);
   if (hooks.onPlayerUiRefresh) hooks.onPlayerUiRefresh(playerId);
 }
 
 function handleSellAction(playerId, itemKey, userInput) {
+  const goldMult = store.getGoldMultiplier(playerId);
   if (itemKey === "sell_duplicates") {
-    const res = inv.removeDuplicateAuras(playerId);
+    const res = inv.removeDuplicateAuras(playerId, goldMult);
     if (res.soldCount <= 0) {
       sendShopBanner(playerId, [icon("fa-solid fa-circle-info", PALETTE.soft), t(" No extra copies to sell.", PALETTE.soft)]);
       renderSellShop(playerId);
@@ -734,6 +902,7 @@ function handleSellAction(playerId, itemKey, userInput) {
       t("Sold " + formatNumber(res.soldCount) + " extra auras", PALETTE.soft),
     ]);
     renderSellShop(playerId);
+    renderUpgradesShop(playerId);
     renderMarketShop(playerId);
     if (hooks.onPlayerUiRefresh) hooks.onPlayerUiRefresh(playerId);
     return;
@@ -743,7 +912,7 @@ function handleSellAction(playerId, itemKey, userInput) {
     const tierOpt = resolveSellTierOption(userInput, store.getSellMaxTierId(playerId));
     store.setSellMaxTierId(playerId, tierOpt.id);
     const equippedName = store.getEquippedAuraName(playerId);
-    const res = inv.removeAurasBelowChance(playerId, tierOpt.maxChanceExclusive, equippedName);
+    const res = inv.removeAurasBelowChance(playerId, tierOpt.maxChanceExclusive, equippedName, goldMult);
     if (res.soldCount <= 0) {
       sendShopBanner(playerId, [
         icon("fa-solid fa-circle-info", PALETTE.soft),
@@ -765,6 +934,7 @@ function handleSellAction(playerId, itemKey, userInput) {
       t(")", PALETTE.soft),
     ]);
     renderSellShop(playerId);
+    renderUpgradesShop(playerId);
     renderMarketShop(playerId);
     if (hooks.onPlayerUiRefresh) hooks.onPlayerUiRefresh(playerId);
     return;
@@ -878,13 +1048,99 @@ function handleMarketPurchase(playerId, itemKey, boughtItem) {
   ]);
 
   renderMarketShop(playerId);
+  renderUpgradesShop(playerId);
   renderSellShop(playerId);
+  renderOptionsShop(playerId);
+  if (hooks.onPlayerUiRefresh) hooks.onPlayerUiRefresh(playerId);
+}
+
+function handleUpgradePurchase(playerId, itemKey, boughtItem) {
+  if (!itemKey.startsWith(UPGRADE_TILE_PREFIX)) return;
+  const id = itemKey.slice(UPGRADE_TILE_PREFIX.length);
+  const def = getUpgradeDef(id);
+  const usedNativeCurrency = Boolean(boughtItem && boughtItem.currency === CURRENCY.id && typeof boughtItem.cost === "number");
+  const deductedCost = usedNativeCurrency ? boughtItem.cost : 0;
+
+  if (!def) {
+    if (deductedCost > 0) store.addPlayerMoney(playerId, deductedCost, false);
+    renderUpgradesShop(playerId);
+    return;
+  }
+
+  const curLevel = store.getUpgradeLevel(playerId, id);
+  const maxLevel = getUpgradeMaxLevel(id);
+  const expectedCost = getUpgradeCost(id, curLevel);
+
+  if (curLevel >= maxLevel || expectedCost === null) {
+    if (deductedCost > 0) store.addPlayerMoney(playerId, deductedCost, false);
+    sendShopBanner(playerId, [icon("fa-solid fa-circle-check", PALETTE.gold), t(" " + def.name + " is already MAX!", PALETTE.gold)]);
+    renderUpgradesShop(playerId);
+    return;
+  }
+
+  // Protection si le client a cliqué deux fois sur un ancien prix
+  if (usedNativeCurrency && deductedCost !== expectedCost) {
+    store.addPlayerMoney(playerId, deductedCost, false);
+    renderUpgradesShop(playerId);
+    return;
+  }
+
+  if (!usedNativeCurrency) {
+    const balance = store.getPlayerMoney(playerId);
+    if (balance < expectedCost) {
+      sendShopBanner(playerId, [
+        icon("fa-solid fa-circle-xmark", PALETTE.error),
+        t(" Not enough Coins (need " + formatNumber(expectedCost) + ").", PALETTE.error),
+      ]);
+      playSound(playerId, "beep", 0.45, 0.75);
+      renderUpgradesShop(playerId);
+      return;
+    }
+    store.addPlayerMoney(playerId, -expectedCost, false);
+  } else {
+    store.syncMoneyAfterShopPurchase(playerId);
+  }
+
+  const nextLevel = store.setUpgradeLevel(playerId, id, curLevel + 1);
+  const newLabel = def.formatValue(nextLevel, getUpgradeValue(id, nextLevel));
+  playSound(playerId, "levelup", 0.65, 1.15);
+
+  const extraNote = id === "autoroll" && nextLevel === 1
+    ? t(" (Press F to toggle!)", PALETTE.success)
+    : t(" (" + newLabel + ")", def.color);
+
+  sendShopBanner(playerId, [
+    icon(def.icon, def.color),
+    t(" " + def.name + " ", PALETTE.success),
+    bold("LVL " + nextLevel, PALETTE.gold),
+    extraNote,
+    sep(),
+    icon("Gold Coin"),
+    t(" -" + formatNumber(expectedCost), PALETTE.gold),
+  ]);
+
+  if (id === "size" && hooks.onAuraVisualsRefresh) {
+    hooks.onAuraVisualsRefresh(playerId);
+  }
+  renderUpgradesShop(playerId);
+  if (id === "gold") renderSellShop(playerId);
+  renderMarketShop(playerId);
   renderOptionsShop(playerId);
   if (hooks.onPlayerUiRefresh) hooks.onPlayerUiRefresh(playerId);
 }
 
 function handleOptionsAction(playerId, itemKey, userInput) {
   if (itemKey === "opt_autoroll") {
+    if (!store.isAutoRollUnlocked(playerId)) {
+      const unlockCost = getUpgradeCost("autoroll", 0) || 60;
+      playSound(playerId, "beep", 0.45, 0.8);
+      sendShopBanner(playerId, [
+        icon("fa-solid fa-lock", PALETTE.warn),
+        t(" Buy Auto-Roll in Upgrades first (" + formatNumber(unlockCost) + " Coins)!", PALETTE.warn),
+      ]);
+      renderOptionsShop(playerId);
+      return;
+    }
     const next = !store.isAutoRollEnabled(playerId);
     store.setAutoRollEnabled(playerId, next);
     sendShopBanner(playerId, [
@@ -894,6 +1150,21 @@ function handleOptionsAction(playerId, itemKey, userInput) {
     ]);
     renderOptionsShop(playerId);
     if (hooks.onPlayerUiRefresh) hooks.onPlayerUiRefresh(playerId);
+    return;
+  }
+
+  if (itemKey === "opt_autosell") {
+    const unlocked = store.getUpgradeLevel(playerId, "autosell");
+    if (unlocked <= 0) return;
+    const picked = parseAutoSellOption(userInput, unlocked);
+    const applied = store.setAutoSellActiveLevel(playerId, picked);
+    const label = getAutoSellLabel(applied);
+    sendShopBanner(playerId, [
+      icon("fa-solid fa-recycle", applied > 0 ? PALETTE.gold : PALETTE.muted),
+      t(" Auto-Sell: ", PALETTE.soft),
+      bold(label, applied > 0 ? PALETTE.gold : PALETTE.muted),
+    ]);
+    renderOptionsShop(playerId);
     return;
   }
 
@@ -929,6 +1200,8 @@ function handleOptionsAction(playerId, itemKey, userInput) {
 export function handleShopPurchase(playerId, categoryKey, itemKey, item, userInput) {
   if (categoryKey === CAT_SELL) {
     handleSellAction(playerId, itemKey, userInput);
+  } else if (categoryKey === CAT_UPGRADES) {
+    handleUpgradePurchase(playerId, itemKey, item);
   } else if (categoryKey === CAT_MARKET) {
     handleMarketPurchase(playerId, itemKey, item);
   } else if (categoryKey === CAT_OPTIONS) {
@@ -945,6 +1218,10 @@ export function getShopStaticImages() {
     "Compass",
     "Gold Coin",
     "Gold Clock",
+    "Block of Gold",
+    "Block of Emerald",
+    "Diamond",
+    "Astral Shard",
     "Aura XP Orb",
     "Beacon",
     "Lucky Clover",

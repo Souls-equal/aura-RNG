@@ -37,6 +37,14 @@ export function getAuraSellValue(aura) {
   return Math.max(PRICING_CONFIG.minSellValue, computed);
 }
 
+/** Valeur de vente unitaire effective après bonus `Gold Income`. */
+export function getEffectiveSellValue(aura, goldMultiplier = 1) {
+  const base = getAuraSellValue(aura);
+  if (base <= 0) return 0;
+  const mult = Math.max(1, Number(goldMultiplier) || 1);
+  return Math.max(base, Math.round(base * mult));
+}
+
 /** Prix d'achat unitaire d'une aura dans le shop périodique (Aura Market). */
 export function getAuraBuyValue(aura) {
   if (!aura) return 0;

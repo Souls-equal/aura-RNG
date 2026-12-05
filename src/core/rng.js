@@ -7,12 +7,13 @@
 import { RNG_CONFIG } from "../config.js";
 import { AURAS } from "../data/auras.js";
 
-/** Calcule le multiplicateur de chance effectif d'un joueur. */
-export function computeEffectiveLuck(luckStacks, eventLuckMultiplier = 1) {
+/** Calcule le multiplicateur de chance effectif d'un joueur (pity x event x upgrade). */
+export function computeEffectiveLuck(luckStacks, eventLuckMultiplier = 1, upgradeLuckMultiplier = 1) {
   const stacks = Math.max(0, Math.min(RNG_CONFIG.maxLuckStacks, Number(luckStacks) || 0));
   const pityMult = 1 + stacks * RNG_CONFIG.luckPerStackBonus;
   const eventMult = Math.max(0.1, Number(eventLuckMultiplier) || 1);
-  return Math.round(pityMult * eventMult * 100) / 100;
+  const upgMult = Math.max(1, Number(upgradeLuckMultiplier) || 1);
+  return Math.round(pityMult * eventMult * upgMult * 100) / 100;
 }
 
 /** Tire une aura depuis le catalogue trié (de la plus rare à la plus commune).
@@ -22,8 +23,14 @@ export function computeEffectiveLuck(luckStacks, eventLuckMultiplier = 1) {
  * probabilité des auras rares (`chance >= pityThresholdChance`), tout en
  * laissant une vraie place aux raretés intermédiaires.
  */
-export function rollAura(luckStacks = 0, eventLuckMultiplier = 1, rng = Math.random, catalog = AURAS) {
-  const effectiveLuck = computeEffectiveLuck(luckStacks, eventLuckMultiplier);
+export function rollAura(
+  luckStacks = 0,
+  eventLuckMultiplier = 1,
+  rng = Math.random,
+  catalog = AURAS,
+  upgradeLuckMultiplier = 1,
+) {
+  const effectiveLuck = computeEffectiveLuck(luckStacks, eventLuckMultiplier, upgradeLuckMultiplier);
   for (let i = catalog.length - 1; i >= 0; i--) {
     const aura = catalog[i];
     const applyLuck = aura.chance >= RNG_CONFIG.pityThresholdChance ? effectiveLuck : 1 + (effectiveLuck - 1) * 0.25;
@@ -36,20 +43,21 @@ export function rollAura(luckStacks = 0, eventLuckMultiplier = 1, rng = Math.ran
 }
 
 /** Calcule le nouveau nombre de stacks de Luck (pity) après un tirage. */
-export function nextLuckStacks(currentStacks, rolledAura, eventLuckMultiplier = 1) {
+export function nextLuckStacks(currentStacks, rolledAura, eventLuckMultiplier = 1, pitySpeedMultiplier = 1) {
   const prev = Math.max(0, Number(currentStacks) || 0);
   if (rolledAura && rolledAura.chance >= RNG_CONFIG.pityThresholdChance) {
     return 0;
   }
-  const gain = Math.max(0.5, Math.min(3, Number(eventLuckMultiplier) || 1));
-  const updated = Math.min(RNG_CONFIG.maxLuckStacks, prev + gain);
+  const baseGain = Math.max(0.5, Math.min(3, Number(eventLuckMultiplier) || 1));
+  const speed = Math.max(1, Number(pitySpeedMultiplier) || 1);
+  const updated = Math.min(RNG_CONFIG.maxLuckStacks, prev + baseGain * speed);
   return Math.round(updated * 10) / 10;
 }
 
-/** Calcule le délai entre deux rolls (ms) en tenant compte de l'événement actif. */
-export function computeRollCooldownMs(rollSpeedMultiplier = 1) {
+/** Calcule le délai entre deux rolls (ms) en tenant compte de l'événement et de Fast Click. */
+export function computeRollCooldownMs(rollSpeedMultiplier = 1, minCooldownMs = RNG_CONFIG.minCooldownMs) {
   const speed = Math.max(0.25, Number(rollSpeedMultiplier) || 1);
-  return Math.max(RNG_CONFIG.minCooldownMs, Math.round(RNG_CONFIG.baseCooldownMs / speed));
+  return Math.max(minCooldownMs, Math.round(RNG_CONFIG.baseCooldownMs / speed));
 }
 
 /** Tire `count` auras DISTINCTES de façon totalement aléatoire (Fisher-Yates partiel).

@@ -13,7 +13,7 @@
 import { RNG_CONFIG } from "../config.js";
 import { getAuraByName } from "../data/auras.js";
 import { buildAuraItemAttributes, parseAuraFromItem } from "../core/inventory.js";
-import { getAuraSellValue } from "../core/pricing.js";
+import { getAuraSellValue, getEffectiveSellValue } from "../core/pricing.js";
 import { hasApi, isNearInterrupt, reportError } from "../utils/safe.js";
 
 /** Cache mémoire du dernier scan par joueur. */
@@ -222,7 +222,7 @@ export function removeExactAuraAmount(playerId, auraName, requestedAmount) {
 /** Vend tous les doublons en gardant exactement 1 exemplaire de chaque aura.
  *  Retourne `{ soldCount, totalEarned, soldTypes }`.
  */
-export function removeDuplicateAuras(playerId) {
+export function removeDuplicateAuras(playerId, goldMultiplier = 1) {
   const summary = scanPlayerAuras(playerId, false);
   let soldCount = 0;
   let totalEarned = 0;
@@ -236,7 +236,7 @@ export function removeDuplicateAuras(playerId) {
     const removed = removeExactAuraAmount(playerId, auraName, qty - 1);
     if (removed > 0) {
       soldCount += removed;
-      totalEarned += removed * getAuraSellValue(aura);
+      totalEarned += removed * getEffectiveSellValue(aura, goldMultiplier);
       soldTypes++;
     }
   }
@@ -247,7 +247,7 @@ export function removeDuplicateAuras(playerId) {
 /** Vend toutes les auras dont `chance < maxChanceExclusive`, en protégeant
  *  1 exemplaire de l'aura actuellement équipée si `protectedAuraName` est fourni.
  */
-export function removeAurasBelowChance(playerId, maxChanceExclusive, protectedAuraName = null) {
+export function removeAurasBelowChance(playerId, maxChanceExclusive, protectedAuraName = null, goldMultiplier = 1) {
   const summary = scanPlayerAuras(playerId, false);
   let soldCount = 0;
   let totalEarned = 0;
@@ -262,7 +262,7 @@ export function removeAurasBelowChance(playerId, maxChanceExclusive, protectedAu
     const removed = removeExactAuraAmount(playerId, auraName, toSell);
     if (removed > 0) {
       soldCount += removed;
-      totalEarned += removed * getAuraSellValue(aura);
+      totalEarned += removed * getEffectiveSellValue(aura, goldMultiplier);
       soldTypes++;
     }
   }

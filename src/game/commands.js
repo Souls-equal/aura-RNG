@@ -27,6 +27,7 @@ function showHelp(playerId, owner) {
     icon("fa-solid fa-terminal", PALETTE.brand),
     bold(" Aura RNG Help\n", PALETTE.brand),
     bold("/aura sell", PALETTE.gold), t(" | ", PALETTE.divider),
+    bold("/aura upgrades", PALETTE.success), t(" | ", PALETTE.divider),
     bold("/aura market", PALETTE.market), t(" | ", PALETTE.divider),
     bold("/aura options\n", PALETTE.brand),
     bold("/aura auto", PALETTE.success), t(" - Auto-Roll on/off\n", PALETTE.soft),
@@ -91,6 +92,11 @@ export function handlePlayerCommand(playerId, rawCommand) {
     return true;
   }
 
+  if (sub === "upgrades" || sub === "upgrade" || sub === "upg") {
+    shop.openCategoryForPlayer(playerId, shop.CAT_UPGRADES);
+    return true;
+  }
+
   if (sub === "market" || sub === "shop") {
     shop.openCategoryForPlayer(playerId, shop.CAT_MARKET);
     return true;
@@ -119,7 +125,7 @@ export function handlePlayerCommand(playerId, rawCommand) {
   }
 
   if (sub === "scale" || sub === "size") {
-    sendInfo(playerId, [t("Rarer auras are bigger automatically!", PALETTE.soft)]);
+    sendInfo(playerId, [t("Rarer auras are bigger! Buy Aura Size in Upgrades to grow more.", PALETTE.soft)]);
     return true;
   }
 
@@ -376,6 +382,7 @@ export function handlePlayerCommand(playerId, rawCommand) {
     }
     const balance = store.addPlayerMoney(playerId, amount, amount > 0);
     rolls.refreshPlayerUi(playerId);
+    shop.renderUpgradesShop(playerId);
     shop.renderMarketShop(playerId);
     sendSuccess(playerId, [icon("Gold Coin"), t(" You now have ", PALETTE.soft), bold(formatNumber(balance) + " Coins.", PALETTE.gold)]);
     return true;
