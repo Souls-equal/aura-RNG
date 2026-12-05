@@ -729,7 +729,7 @@ export function renderOptionsShop(playerId) {
   hidePlayerItem(playerId, CAT_OPTIONS, "opt_scale");
 
   // Auto-Roll (verrouillé tant que non acheté dans Upgrades)
-  const autoRollUnlockCost = getUpgradeCost("autoroll", 0) || 60;
+  const autoRollUnlockCost = getUpgradeCost("autoroll", 0) || 500;
   const autoSec = stats.autoRollIntervalMs > 0
     ? (stats.autoRollIntervalMs / 1000).toFixed(2).replace(/0$/, "") + "s"
     : "1.5s";
@@ -1132,7 +1132,7 @@ function handleUpgradePurchase(playerId, itemKey, boughtItem) {
 function handleOptionsAction(playerId, itemKey, userInput) {
   if (itemKey === "opt_autoroll") {
     if (!store.isAutoRollUnlocked(playerId)) {
-      const unlockCost = getUpgradeCost("autoroll", 0) || 60;
+      const unlockCost = getUpgradeCost("autoroll", 0) || 500;
       playSound(playerId, "beep", 0.45, 0.8);
       sendShopBanner(playerId, [
         icon("fa-solid fa-lock", PALETTE.warn),

@@ -269,7 +269,7 @@ export function unequipAura(playerId, fromShop = false) {
 /** Bascule l'Auto-Roll d'un joueur (verrouillé tant que non acheté dans Upgrades). */
 export function toggleAutoRoll(playerId) {
   if (!store.isAutoRollUnlocked(playerId)) {
-    const unlockCost = getUpgradeCost("autoroll", 0) || 60;
+    const unlockCost = getUpgradeCost("autoroll", 0) || 500;
     hud.playSound(playerId, "beep", 0.45, 0.8);
     sendWarn(playerId, [
       icon("fa-solid fa-lock", PALETTE.warn),
