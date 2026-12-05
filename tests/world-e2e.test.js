@@ -29,6 +29,16 @@ const validIcon = (name) =>
   SNAPSHOT.blocks.includes(name) ||
   SNAPSHOT.items.includes(name);
 
+function makeSeededMath(seed) {
+  let state = seed >>> 0;
+  const custom = Object.create(Math);
+  custom.random = () => {
+    state = (state * 1664525 + 1013904223) >>> 0;
+    return state / 0x100000000;
+  };
+  return custom;
+}
+
 test("E2E : connexion, migration legacy, zéro erreur et zéro emoji dans toute l'UI", () => {
   const playerDb = new Map();
   playerDb.set(
@@ -269,7 +279,7 @@ test("E2E : roll, protection anti-placement de bloc aura, préfixe chat, événe
 });
 
 test("E2E : mode repli sans Currency API native, sélecteur Sell complet et panneau Options", () => {
-  const h = createWorldHarness({ nativeCurrencyEnabled: false });
+  const h = createWorldHarness({ nativeCurrencyEnabled: false, customMath: makeSeededMath(2026) });
   const earth = getAuraByName("Earth");
   const water = getAuraByName("Water");
   const starlight = getAuraByName("Starlight");
@@ -300,14 +310,15 @@ test("E2E : mode repli sans Currency API native, sélecteur Sell complet et pann
   assert.equal(h.api.getPlayerDbValue("p1", "money"), 50);
 
   // Sélecteur Sell complet (`select_aura` -> `sell_confirm`) + nettoyage des tuiles directes
+  const waterQtyBefore = marketAura.name === "Water" ? 2 : 1;
   h.context.AuraRNG.openSell("p1");
   const selectItem = h.getShopItems("p1", "sell").get("select_aura");
   const waterOpt = selectItem.userInput.dropdownOptions.find((opt) => opt.startsWith("Water "));
   assert.ok(waterOpt);
   h.buyShopItem("p1", "sell", "select_aura", waterOpt);
-  h.buyShopItem("p1", "sell", "sell_confirm", "All (1)");
+  h.buyShopItem("p1", "sell", "sell_confirm", `All (${waterQtyBefore})`);
   assert.equal(h.api.getItemSlot("p1", 1), null);
-  assert.equal(h.api.getPlayerDbValue("p1", "money"), 50 + getAuraSellValue(water));
+  assert.equal(h.api.getPlayerDbValue("p1", "money"), 50 + waterQtyBefore * getAuraSellValue(water));
 
   // Équipe Starlight puis teste Options (scale, autoroll, 3D mesh, music, unequip)
   p.selectedSlot = 2;
