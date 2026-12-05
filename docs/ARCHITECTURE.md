@@ -17,7 +17,8 @@
   - `text.js` — Helpers `CustomTextStyling` (icônes natives/FA, `ProgressBar`, zéro emoji, couleurs hex/rgba simples).
 - `src/game/`
   - `store.js` — `PlayerDb` / `LobbyDb` + intégration Bloxd Currency API (`api.setCurrency` / `giveCurrencyAmount`) avec migration automatique depuis `playerDb("money")` et index de collection encodé en base36.
-  - `playerInventory.js` — Scan instantané de l'inventaire et suppression **exacte par slot** via `api.setItemSlot`.
+  - `playerInventory.js` — Scan instantané de l'inventaire, suppression **exacte par slot** via `api.setItemSlot` et drop automatique au sol (`api.createItemDrop`, `mergeItems: false`) quand l'inventaire est plein (`giveOrDropAuraItem`).
+  - `music.js` — Lecture musicale ambiante **en boucle** par joueur (machine à états `null` → tick suivant `song` basée sur les durées officielles Bloxd, inspirée de `christmas-party`).
   - `auraShapes.js` — 36 formes 3D animées (dont 14 géométries avancées inspirées de `Bloxd-Particle-studio` en placement net `pos1 === pos2` + entrelacement multi-frames), couches de rareté automatiques (`Legendary+` -> `Sovereign`), ornements `BloxdBlock` sur `HeadMesh` évolutifs + 1 à 2 anneaux `ParticleEmitter` suivis côté client (`Divine+`) + célébrations de drops.
   - `hud.js` — `RightInfoText`, `middleTextTop`, `headerChips`, `middleTextLower`, `queueMiddleTextUpper`, `sendFlyingMiddleMessage`, `nameTagInfo`, `lobbyLeaderboardInfo/Values`, `dialogue` auto-effacé.
   - `events.js` — Cycle et persistance des événements mondiaux.

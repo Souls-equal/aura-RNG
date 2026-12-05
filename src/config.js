@@ -178,22 +178,21 @@ export const NPC_CONFIG = {
   dbPrefix: "aura_npc_",
 };
 
-/** Pistes musicales officielles proposées dans le menu Options. */
+/** Pistes musicales officielles proposées dans le menu Options (durées issues de
+ *  `SOUNDS_AND_MUSIC.md` pour le bouclage automatique via `src/game/music.js`). */
 export const MUSIC_TRACKS = [
-  { id: "off", label: "Off", song: null },
-  { id: "dreamless", label: "Dreamless Sleep", song: "Adigold - Dreamless Sleep" },
-  { id: "ethereal", label: "Ethereal Space", song: "snowflake-Ethereal-Space" },
-  { id: "wonder", label: "The Wonder", song: "Adigold - The Wonder" },
-  { id: "frozen", label: "Frozen Skies", song: "Adigold - Frozen Skies" },
-  { id: "town", label: "Town Theme", song: "TownTheme" },
+  { id: "off", label: "Off", song: null, durationMs: 0 },
+  { id: "dreamless", label: "Dreamless Sleep", song: "Adigold - Dreamless Sleep", durationMs: 118_000 },
+  { id: "ethereal", label: "Ethereal Space", song: "snowflake-Ethereal-Space", durationMs: 76_000 },
+  { id: "wonder", label: "The Wonder", song: "Adigold - The Wonder", durationMs: 129_000 },
+  { id: "frozen", label: "Frozen Skies", song: "Adigold - Frozen Skies", durationMs: 165_000 },
+  { id: "town", label: "Town Theme", song: "TownTheme", durationMs: 97_000 },
 ];
 
-/** Boutons rapides natifs (`customButtons`). */
+/** Boutons rapides natifs (`customButtons`).
+ *  Roll = clic normal, Equip = Sneak + clic, Shop = touche Bloxd par défaut. */
 export const CUSTOM_BUTTONS = [
-  { id: "roll", icon: "dice", keycode: "KeyR", description: "Roll Aura" },
-  { id: "autoroll", icon: "arrows-rotate", keycode: "KeyG", description: "Auto-Roll" },
-  { id: "equip", icon: "star", keycode: "KeyF", description: "Equip Held" },
-  { id: "market", icon: "store", keycode: "KeyB", description: "Aura Market" },
+  { id: "autoroll", icon: "arrows-rotate", keycode: "KeyF", description: "Auto-Roll" },
 ];
 
 /** Palette de couleurs CSS claires, propres et lisibles (strictement hex/rgba). */
