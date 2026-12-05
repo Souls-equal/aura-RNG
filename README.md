@@ -5,13 +5,16 @@ Refonte complète d'**Aura RNG** pour l'API **Bloxd.io 2026** (World Code 512k, 
 ## Nouveautés principales
 
 - **150 auras réparties sur 11 paliers de rareté** (de `1 in 2` `Earth` jusqu'à `1 in 100,000,000` `Omniverse`). Les **58 auras d'origine** sont toutes conservées pour la compatibilité avec les anciens inventaires et sauvegardes (avec `"Deepslate"` remplacé par `"Darkstone"`, bloc Bloxd valide).
-- **22 formes d'auras 3D animées** : `groundRing`, `risingOrbit`, `doubleHelix`, `tripleHelix`, `vortex`, `haloCrown`, `angelWings`, `demonWings`, `phoenixWings` (orientées selon la direction du joueur), `runeCircle`, `orbitalSpheres`, `lightningStorm`, `rainCanopy`, `flamePillar`, `blackHole`, `crystalCage`, `shockwavePulse`, `starburst`, `petalSwirl`, `cosmicGalaxy`, `divineCross`, `infinityLemniscate`.
-- **Effets 3D natifs** : bloc rotatif flottant au-dessus de la tête (`updateEntityNodeMeshAttachment`) pour **Epic+**, anneau `ParticleEmitter` persistant suivi côté client (`addFollowingEntityToPlayer`) pour **Legendary+**, feux d'artifice et secousse caméra sur les gros drops.
+- **36 formes d'auras 3D animées** (avec géométries nettes `pos1 === pos2` inspirées de `Bloxd-Particle-studio`) :
+  - **22 formes de base** : `groundRing`, `risingOrbit`, `doubleHelix`, `tripleHelix`, `vortex`, `haloCrown`, `angelWings`, `demonWings`, `phoenixWings` (orientées selon le regard), `runeCircle`, `orbitalSpheres`, `lightningStorm`, `rainCanopy`, `flamePillar`, `blackHole`, `crystalCage`, `shockwavePulse`, `starburst`, `petalSwirl`, `cosmicGalaxy`, `divineCross`, `infinityLemniscate`.
+  - **14 formes avancées pour les auras rares** : `hexagramSeal`, `spirographMandala`, `torusKnot`, `tesseractCage`, `swordRing`, `lotusShield`, `clockworkSeal`, `seraphimWings` (6 ailes!), `chainRing`, `butterflyAura`, `sunEclipseSeal`, `yinYangSeal`, `armillarySphere`, `snowCrystal`.
+- **Taille & couches automatiques selon la rareté** : la taille manuelle est désactivée — plus une aura est rare, plus elle est **grande** (`0.72x` pour `1/2` jusqu'à `3.35x` pour `1/100M`), visible de loin et enrichie automatiquement de **couches supplémentaires** (anneau extérieur **Legendary+**, pentagramme **Mythic+**, anneau tressé double brin **Exotic+**, hexagramme + couronne **Divine+**, heptagramme + lunes **Celestial+**, arcs méridiens **Transcendent+**, grand sanctuaire cosmique à 6 monolithes **Sovereign**).
+- **Effets 3D natifs** : bloc rotatif flottant au-dessus de la tête (`updateEntityNodeMeshAttachment`, taille proportionnelle à la rareté) pour **Epic+**, anneau `ParticleEmitter` persistant au sol (`addFollowingEntityToPlayer`, diamètre évolutif) pour **Legendary+**, **second anneau céleste surélevé** pour **Divine+**, feux d'artifice, sceau hexagramme de drop (**Mythic+**), spirale ascendante (**Divine+**) et secousse caméra.
 - **Zéro emoji, 100 % icônes & style propre** : `CustomTextStyling` amélioré avec couleurs CSS claires et lisibles, icônes natives Bloxd (blocs, items, icônes in-game) et Font Awesome vérifiées, `ProgressBar` dans le HUD (`RightInfoText`), bandeau `middleTextTop`, puces `headerChips`, nametags avec bordure selon rareté et leaderboard lobby.
 - **Shop complet (3 catégories)** :
   - **Sell** : vente d'auras selon la formule proportionnelle `4 x (rarity ^ 0.85)`, tuiles de vente directe (1 clic + quantité), sélecteur complet, **Sell All Duplicates**, **Sell Common & Uncommon**. Retrait **exact par slot** (`api.setItemSlot`) sans risque de supprimer une autre aura.
   - **Aura Market** : shop périodique vendant **6 auras totalement aléatoires** à la fois, renouvelé toutes les **5 minutes** (persisté en `LobbyDb`), achetable en `Coins` via la Currency API (avec remboursement automatique si l'inventaire est plein).
-  - **Options** : taille d'aura (`auraScale`), Auto-Roll, ornements 3D, déséquiper, musique d'ambiance et index de collection (`X / 150`).
+  - **Options** : Auto-Roll, ornements 3D, déséquiper, musique d'ambiance et index de collection (`X / 150`). La taille d'aura est automatique selon la rareté.
 - **2 PNJ interactifs (`Person` mesh entities)** :
   - **Aura Broker** (`piggy_banker`) — ouvre la catégorie **Sell** (clic gauche, clic droit, touche `E` ou tap mobile).
   - **Aura Merchant** (`portal_mage`) — ouvre **Aura Market**, avec compte à rebours affiché en sous-titre.
@@ -39,7 +42,6 @@ Les positions sont sauvegardées automatiquement dans `LobbyDb`.
 | Ouvrir Sell Shop | Cliquer **Aura Broker** ou `/aura sell` |
 | Ouvrir Options & Index | `/aura options` |
 | Voir la valeur d'une aura | `/aura value <nom>` |
-| Changer la taille d'aura | `/aura scale <0.6-2.5>` |
 | Déséquiper | `/aura unequip` |
 | Statistiques | `/aura stats` |
 
