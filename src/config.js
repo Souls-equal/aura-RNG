@@ -23,7 +23,7 @@ export const RNG_CONFIG = {
   baseCooldownMs: 450,
   minCooldownMs: 180,
   maxQueuePerPlayer: 3,
-  autoRollIntervalMs: 600,
+  autoRollIntervalMs: 1500,
   /** Au-dessous de ce seuil (1/X), le joueur gagne de la Luck (pity). */
   pityThresholdChance: 50,
   maxLuckStacks: 25,

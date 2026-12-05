@@ -530,18 +530,30 @@ test("E2E : inventaire plein -> les auras tirées (roll + Auto-Roll [F]) et /aur
   assert.ok(getAuraByName(d0.attributes?.customAttributes?.auraName));
   assert.equal(h.api.getPlayerDbValue("p1", "aura_total_rolls"), 1);
 
-  // 2. Auto-Roll activé via la touche [F] (`autoroll`) -> continue de dropper au sol
+  // 2. Auto-Roll activé via la touche [F] (`autoroll`) -> rythme 1.5 s (plus lent que le clic manuel)
   h.context.onPlayerPressedButton("p1", "autoroll");
-  h.advanceTimeMs(1200);
+  h.advanceTimeMs(500);
   h.stepTicks(1);
   assert.equal(h.itemDrops.length, 2);
   assert.equal(h.api.getPlayerDbValue("p1", "aura_total_rolls"), 2);
 
+  // Après seulement 1.0 s (< 1.5 s), l'Auto-Roll ne doit PAS encore retirer
+  h.advanceTimeMs(1000);
+  h.stepTicks(1);
+  assert.equal(h.itemDrops.length, 2);
+  assert.equal(h.api.getPlayerDbValue("p1", "aura_total_rolls"), 2);
+
+  // Une fois 1.5 s écoulées, le roll auto suivant part et droppe au sol
+  h.advanceTimeMs(600);
+  h.stepTicks(1);
+  assert.equal(h.itemDrops.length, 3);
+  assert.equal(h.api.getPlayerDbValue("p1", "aura_total_rolls"), 3);
+
   // 3. `/aura give Omniverse 3` avec sac plein -> droppe les 3 au sol
   h.context.playerCommand("p1", "/aura give Omniverse 3");
-  assert.equal(h.itemDrops.length, 3);
-  assert.equal(h.itemDrops[2].itemName, getAuraByName("Omniverse").block);
-  assert.equal(h.itemDrops[2].amount, 3);
-  assert.equal(h.itemDrops[2].attributes?.customAttributes?.auraName, "Omniverse");
+  assert.equal(h.itemDrops.length, 4);
+  assert.equal(h.itemDrops[3].itemName, getAuraByName("Omniverse").block);
+  assert.equal(h.itemDrops[3].amount, 3);
+  assert.equal(h.itemDrops[3].attributes?.customAttributes?.auraName, "Omniverse");
   assert.deepEqual(h.logs, []);
 });

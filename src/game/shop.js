@@ -588,7 +588,7 @@ export function renderOptionsShop(playerId) {
     isSelected: stats.autoRoll,
     customTitle: [icon("fa-solid fa-arrows-rotate", stats.autoRoll ? PALETTE.success : PALETTE.soft), bold(" Auto-Roll", PALETTE.text)],
     description: [
-      t("Automatically rolls auras while you explore.\n", PALETTE.soft),
+      t("Automatically rolls auras while AFK (1 roll / 1.5s).\n", PALETTE.soft),
       t("Status: ", PALETTE.muted),
       bold(stats.autoRoll ? "ENABLED" : "DISABLED", stats.autoRoll ? PALETTE.success : PALETTE.muted),
     ],
