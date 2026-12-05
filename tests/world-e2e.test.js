@@ -472,14 +472,14 @@ test("E2E : garde-fous nameTagInfo (zéro icône) et pire cas taille CustomTextS
     }
   }
 
-  // Vérifie le nameTagInfo du joueur et des 2 PNJ
+  // Vérifie le nameTagInfo du joueur, des 2 PNJ et de la statue #1 du podium
   assertValidNameTagInfo(p.settings.get("nameTagInfo"), "player");
   const persons = Array.from(h.entities.values()).filter((e) => e.type === "Person");
-  assert.equal(persons.length, 2);
-  for (const npc of persons) {
-    const tag = npc.settings.get("nameTagInfo");
-    assert.ok(tag, `nameTagInfo manquant sur ${npc.name}`);
-    assertValidNameTagInfo(tag, npc.name);
+  assert.equal(persons.length, 3);
+  for (const person of persons) {
+    const tag = person.settings.get("nameTagInfo");
+    assert.ok(tag, `nameTagInfo manquant sur ${person.name}`);
+    assertValidNameTagInfo(tag, person.name);
   }
 
   // Message chat très long (2 000 car.) -> tronqué sous BUDGET_MESSAGE, jamais Argument too large

@@ -164,7 +164,7 @@ export function createWorldHarness(options = {}) {
   let itemDropsEnabled = options.itemDropsEnabled ?? true;
 
   const players = new Map(); // playerId -> state
-  const entities = new Map(); // eId -> { type, opts, name, pos, rot, settings, attachments, following }
+  const entities = options.initialEntities ? new Map(options.initialEntities) : new Map(); // eId -> { type, opts, name, pos, rot, settings, attachments, following }
   const itemDrops = [];
   const musicHistory = [];
   const shopCategories = new Map();
@@ -206,9 +206,25 @@ export function createWorldHarness(options = {}) {
     setCallbackValueFallback: () => {},
     isNearInterrupt: () => false,
     getPlayerIds: () => Array.from(players.keys()),
+    getMobIds: () => [],
     playerIsInGame: (id) => players.has(id),
     getEntityName: (id) => players.get(id)?.name || entities.get(id)?.name || String(id),
     getPlayerDbId: (id) => players.get(id)?.dbId || id,
+    getPlayerCosmetic: (id, part) => players.get(id)?.cosmetics?.[part] ?? "",
+    getEntitiesInRect: (minPos, maxPos) => {
+      const [minX, minY, minZ] = minPos;
+      const [maxX, maxY, maxZ] = maxPos;
+      const found = [];
+      for (const [id, p] of players.entries()) {
+        const [x, y, z] = p.pos;
+        if (x >= minX && x <= maxX && y >= minY && y <= maxY && z >= minZ && z <= maxZ) found.push(id);
+      }
+      for (const [id, e] of entities.entries()) {
+        const [x, y, z] = e.pos;
+        if (x >= minX && x <= maxX && y >= minY && y <= maxY && z >= minZ && z <= maxZ) found.push(id);
+      }
+      return found;
+    },
     getPosition: (id) => {
       const p = players.get(id);
       if (p) return p.pos.slice();
@@ -445,13 +461,18 @@ export function createWorldHarness(options = {}) {
         pos: [0, 1, 0],
         rot: [0, 0, 0],
         settings: new Map(),
+        attachments: new Map(),
         following: null,
       });
       return id;
     },
-    deleteMeshEntity: (id) => {
-      entities.delete(id);
+    updateMeshEntity: (id, type, opts) => {
+      const e = entities.get(id);
+      if (!e) return;
+      e.type = type;
+      e.opts = structuredClone(opts);
     },
+    deleteMeshEntity: (id) => entities.delete(id),
     checkValid: (id) => players.has(id) || entities.has(id),
     setEntityRotation: (id, rx, ry, rz) => {
       const e = entities.get(id);
@@ -461,11 +482,12 @@ export function createWorldHarness(options = {}) {
       const e = entities.get(eId);
       if (e) e.following = { playerId, offset, followRot };
     },
-    updateEntityNodeMeshAttachment: (playerId, node, type, opts, offset, rot) => {
-      const p = players.get(playerId);
-      if (!p) return;
-      if (type === null) p.attachments.delete(node);
-      else p.attachments.set(node, { type, opts: structuredClone(opts), offset, rot });
+    updateEntityNodeMeshAttachment: (entityId, node, type, opts, offset, rot) => {
+      const target = players.get(entityId) || entities.get(entityId);
+      if (!target) return;
+      if (!target.attachments) target.attachments = new Map();
+      if (type === null) target.attachments.delete(node);
+      else target.attachments.set(node, { type, opts: structuredClone(opts), offset, rot });
     },
   };
 
@@ -502,6 +524,7 @@ export function createWorldHarness(options = {}) {
       id: playerId,
       dbId,
       name: opts.name || `Player_${playerId}`,
+      cosmetics: opts.cosmetics ? { ...opts.cosmetics } : {},
       pos: opts.pos ? opts.pos.slice() : [0, 1, 0],
       yaw: opts.yaw || 0,
       crouching: false,

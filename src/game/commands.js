@@ -5,17 +5,18 @@
  *   - ne rien retourner (`undefined`) sinon, pour laisser passer `/spawn`, etc.
  */
 
-import { PALETTE } from "../config.js";
+import { PALETTE, PODIUM_CONFIG } from "../config.js";
 import { AURAS, getAuraByName } from "../data/auras.js";
 import { getEventByName } from "../data/events.js";
 import { getAuraBuyValue, getAuraSellValue } from "../core/pricing.js";
-import { formatChance, formatDuration, formatNumber } from "../utils/format.js";
+import { formatChance, formatCompact, formatDuration, formatNumber } from "../utils/format.js";
 import { hasApi, isOwner } from "../utils/safe.js";
 import { bold, divider, icon, sendChat, sendError, sendInfo, sendSuccess, sep, t } from "../utils/text.js";
 import * as events from "./events.js";
 import * as market from "./market.js";
 import * as npcs from "./npcs.js";
 import * as inv from "./playerInventory.js";
+import * as podium from "./podium.js";
 import * as rolls from "./rolls.js";
 import * as shop from "./shop.js";
 import * as store from "./store.js";
@@ -32,6 +33,7 @@ function showHelp(playerId, owner) {
     bold("/aura equip", PALETTE.text), t(" / ", PALETTE.divider),
     bold("unequip", PALETTE.text), t(" - Wear / take off aura\n", PALETTE.soft),
     bold("/aura stats", PALETTE.text), t(" | ", PALETTE.divider),
+    bold("/aura podium", PALETTE.gold), t(" | ", PALETTE.divider),
     bold("/aura price <name>\n", PALETTE.text),
     divider(22, PALETTE.brand),
   ]);
@@ -41,6 +43,7 @@ function showHelp(playerId, owner) {
       icon("fa-solid fa-crown", PALETTE.gold),
       bold(" Owner Help\n", PALETTE.gold),
       bold("/aura npc <sell|market|reset|respawn>\n", PALETTE.gold),
+      bold("/aura podium <turn|refresh|reset>\n", PALETTE.gold),
       bold("/aura restock", PALETTE.market), t(" - 6 new Market auras\n", PALETTE.soft),
       bold("/aura event <name|random|end>\n", PALETTE.brand),
       bold("/aura give <aura> [num]", PALETTE.success), t(" | ", PALETTE.divider),
@@ -117,6 +120,59 @@ export function handlePlayerCommand(playerId, rawCommand) {
 
   if (sub === "scale" || sub === "size") {
     sendInfo(playerId, [t("Rarer auras are bigger automatically!", PALETTE.soft)]);
+    return true;
+  }
+
+  if (sub === "podium" || sub === "top") {
+    const action = (parts[2] || "").toLowerCase();
+    if (!action || action === "show" || action === "list") {
+      const top = podium.getTopThree();
+      if (top.length === 0) {
+        sendInfo(playerId, [t("No players are on the podium yet. Click to roll!", PALETTE.soft)]);
+        return true;
+      }
+      const msg = [
+        icon("fa-solid fa-trophy", PALETTE.gold),
+        bold(" Server Top 3 Podium", PALETTE.gold),
+      ];
+      for (let i = 0; i < top.length; i++) {
+        const entry = top[i];
+        const slot = PODIUM_CONFIG.slots[i];
+        const aura = getAuraByName(entry.auraName);
+        msg.push(
+          t("\n", PALETTE.text),
+          bold(slot.rank + " " + slot.label + ": ", slot.color),
+          bold(entry.name, PALETTE.text),
+          t(" - ", PALETTE.divider),
+          bold(entry.auraName, aura ? aura.nameColor : PALETTE.brand),
+          t(" (1/" + formatCompact(entry.chance) + ")", PALETTE.soft),
+        );
+      }
+      sendChat(playerId, msg);
+      return true;
+    }
+
+    if (!owner) {
+      sendError(playerId, [t("Only the world owner can do this.", PALETTE.error)]);
+      return true;
+    }
+    if (action === "turn" || action === "rotate") {
+      const nextYaw = podium.turnPodium(Math.PI / 2);
+      const deg = Math.round((nextYaw * 180) / Math.PI) % 360;
+      sendSuccess(playerId, [t(`Podium turned (${deg} deg).`, PALETTE.soft)]);
+      return true;
+    }
+    if (action === "refresh" || action === "respawn") {
+      podium.refreshPodium();
+      sendSuccess(playerId, [t("Podium statues refreshed!", PALETTE.soft)]);
+      return true;
+    }
+    if (action === "reset" || action === "clear") {
+      podium.resetPodium();
+      sendSuccess(playerId, [t("Server podium cleared!", PALETTE.soft)]);
+      return true;
+    }
+    sendError(playerId, [t("Type: /aura podium [turn|refresh|reset]", PALETTE.error)]);
     return true;
   }
 

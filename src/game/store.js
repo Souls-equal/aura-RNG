@@ -18,6 +18,12 @@ const discoveredCache = new Map();
 const moneyCache = new Map();
 /** Cache des préférences en session. */
 const autoRollSet = new Set();
+/** Listener optionnel appelé quand une aura est enregistrée (ex. podium serveur). */
+let auraRecordedHook = null;
+
+export function registerAuraRecordedHook(fn) {
+  auraRecordedHook = typeof fn === "function" ? fn : null;
+}
 
 function readPlayerDb(playerId, key, fallback = null) {
   if (!hasApi("getPlayerDbValue")) return fallback;
@@ -315,12 +321,16 @@ export function getBestAuraEver(playerId) {
 export function recordBestAuraIfHigher(playerId, aura) {
   if (!aura) return false;
   const prevChance = Math.max(0, Math.floor(Number(readPlayerDb(playerId, DB_KEYS.bestChance, 0)) || 0));
+  let improved = false;
   if (aura.chance > prevChance) {
     writePlayerDb(playerId, DB_KEYS.bestChance, aura.chance);
     writePlayerDb(playerId, DB_KEYS.bestName, aura.name);
-    return true;
+    improved = true;
   }
-  return false;
+  if (auraRecordedHook) {
+    try { auraRecordedHook(playerId, aura, improved); } catch (_) {}
+  }
+  return improved;
 }
 
 /** Charge le set d'index d'auras découvertes (encodé en base36 compact pour la DB). */
