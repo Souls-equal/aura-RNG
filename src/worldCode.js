@@ -105,22 +105,26 @@ tick = () => {
     reportError("tickRolls", error);
   }
 
-  // 2. Particules 3D des auras équipées
-  if (particleTick >= AURA_FX_CONFIG.emitEveryTicks) {
-    particleTick = 0;
-    try {
-      const players = getOnlinePlayers();
+  // 2. Particules 3D des auras équipées (tous les ticks = 50 ms ; 2 ticks si lobby très peuplé)
+  try {
+    const players = getOnlinePlayers();
+    const interval = players.length > AURA_FX_CONFIG.crowdedLobbyThreshold
+      ? AURA_FX_CONFIG.crowdedEmitEveryTicks
+      : AURA_FX_CONFIG.emitEveryTicks;
+    if (particleTick >= interval) {
+      particleTick = 0;
       const timeSec = worldTicks / TICKS_PER_SECOND;
+      const offset = players.length > 0 ? worldTicks % players.length : 0;
       for (let i = 0; i < players.length; i++) {
         if (i > 0 && isNearInterrupt()) break;
-        const playerId = players[i];
+        const playerId = players[(i + offset) % players.length];
         const aura = store.getEquippedAura(playerId);
         if (!aura) continue;
         auraShapes.renderAuraFrame(playerId, aura, timeSec, players.length);
       }
-    } catch (error) {
-      reportError("tickParticles", error);
     }
+  } catch (error) {
+    reportError("tickParticles", error);
   }
 
   // 3. Événements mondiaux
