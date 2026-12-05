@@ -319,7 +319,7 @@ export function refreshMarketNpcSubtitle() {
   lastMarketLabel = label;
   const def = DEFAULT_NPCS.market;
   applyNpcNameTag(eId, def, [
-    t("6 random auras | Restock: ", PALETTE.soft),
+    t("6 random auras | New in ", PALETTE.soft),
     bold(label, PALETTE.market),
   ]);
 }

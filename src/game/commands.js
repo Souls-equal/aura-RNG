@@ -24,27 +24,27 @@ function showHelp(playerId, owner) {
   sendChat(playerId, [
     divider(22, PALETTE.brand),
     icon("fa-solid fa-terminal", PALETTE.brand),
-    bold(" Aura RNG Commands\n", PALETTE.brand),
+    bold(" Aura RNG Help\n", PALETTE.brand),
     bold("/aura sell", PALETTE.gold), t(" | ", PALETTE.divider),
     bold("/aura market", PALETTE.market), t(" | ", PALETTE.divider),
     bold("/aura options\n", PALETTE.brand),
-    bold("/aura autoroll", PALETTE.success), t(" - Toggle Auto-Roll\n", PALETTE.soft),
+    bold("/aura auto", PALETTE.success), t(" - Auto-Roll on/off\n", PALETTE.soft),
     bold("/aura equip", PALETTE.text), t(" / ", PALETTE.divider),
-    bold("unequip", PALETTE.text), t(" - Manage aura\n", PALETTE.soft),
+    bold("unequip", PALETTE.text), t(" - Wear / take off aura\n", PALETTE.soft),
     bold("/aura stats", PALETTE.text), t(" | ", PALETTE.divider),
-    bold("/aura value <name>\n", PALETTE.text),
+    bold("/aura price <name>\n", PALETTE.text),
     divider(22, PALETTE.brand),
   ]);
 
   if (owner) {
     sendChat(playerId, [
       icon("fa-solid fa-crown", PALETTE.gold),
-      bold(" Owner Commands\n", PALETTE.gold),
+      bold(" Owner Help\n", PALETTE.gold),
       bold("/aura npc <sell|market|reset|respawn>\n", PALETTE.gold),
-      bold("/aura restock", PALETTE.market), t(" - Rotate 6 Market auras\n", PALETTE.soft),
+      bold("/aura restock", PALETTE.market), t(" - 6 new Market auras\n", PALETTE.soft),
       bold("/aura event <name|random|end>\n", PALETTE.brand),
-      bold("/aura give <aura> [qty]", PALETTE.success), t(" | ", PALETTE.divider),
-      bold("/aura money <amt>", PALETTE.gold),
+      bold("/aura give <aura> [num]", PALETTE.success), t(" | ", PALETTE.divider),
+      bold("/aura money <num>", PALETTE.gold),
     ]);
   }
 }
@@ -110,13 +110,13 @@ export function handlePlayerCommand(playerId, rawCommand) {
 
   if (sub === "unequip") {
     if (!rolls.unequipAura(playerId, false)) {
-      sendInfo(playerId, [t("You have no aura equipped.", PALETTE.muted)]);
+      sendInfo(playerId, [t("You are not wearing an aura.", PALETTE.muted)]);
     }
     return true;
   }
 
   if (sub === "scale" || sub === "size") {
-    sendInfo(playerId, [t("Aura size scales automatically with rarity (rarer = larger).", PALETTE.soft)]);
+    sendInfo(playerId, [t("Rarer auras are bigger automatically!", PALETTE.soft)]);
     return true;
   }
 
@@ -124,7 +124,7 @@ export function handlePlayerCommand(playerId, rawCommand) {
     const stats = store.getPlayerStats(playerId);
     sendInfo(playerId, [
       icon("Book"),
-      t(" Index: ", PALETTE.muted),
+      t(" Found: ", PALETTE.muted),
       bold(stats.discoveredCount + "/" + AURAS.length, PALETTE.text),
       sep(),
       icon("fa-solid fa-dice", PALETTE.brand),
@@ -135,7 +135,7 @@ export function handlePlayerCommand(playerId, rawCommand) {
       t(" Coins: ", PALETTE.muted),
       bold(formatNumber(stats.money), PALETTE.gold),
       sep(),
-      t("Market: ", PALETTE.muted),
+      t("New Market: ", PALETTE.muted),
       bold(formatDuration(market.getMarketSecondsLeft()), PALETTE.market),
     ]);
     return true;
@@ -143,12 +143,12 @@ export function handlePlayerCommand(playerId, rawCommand) {
 
   if (sub === "value" || sub === "price") {
     if (!rest) {
-      sendError(playerId, [t("Usage: /aura value <aura name>", PALETTE.error)]);
+      sendError(playerId, [t("Type: /aura price <aura name>", PALETTE.error)]);
       return true;
     }
     const aura = getAuraByName(rest);
     if (!aura) {
-      sendError(playerId, [t("Aura not found: " + rest, PALETTE.error)]);
+      sendError(playerId, [t("Could not find aura: " + rest, PALETTE.error)]);
       return true;
     }
     sendInfo(playerId, [
@@ -160,7 +160,7 @@ export function handlePlayerCommand(playerId, rawCommand) {
       t("Sell: ", PALETTE.muted),
       bold(formatNumber(getAuraSellValue(aura)) + " Coins", PALETTE.gold),
       sep(),
-      t("Market Buy: ", PALETTE.muted),
+      t("Buy: ", PALETTE.muted),
       bold(formatNumber(getAuraBuyValue(aura)) + " Coins", PALETTE.market),
     ]);
     return true;
@@ -172,7 +172,7 @@ export function handlePlayerCommand(playerId, rawCommand) {
 
   if (sub === "npc") {
     if (!owner) {
-      sendError(playerId, [t("Only the world owner can manage NPCs.", PALETTE.error)]);
+      sendError(playerId, [t("Only the world owner can do this.", PALETTE.error)]);
       return true;
     }
     const action = (parts[2] || "").toLowerCase();
@@ -184,28 +184,28 @@ export function handlePlayerCommand(playerId, rawCommand) {
       npcs.setNpcPosition(action, pos, yaw);
       sendSuccess(playerId, [
         t("Moved ", PALETTE.soft),
-        bold(action === "sell" ? "Aura Broker (Sell)" : "Aura Merchant (Market)", action === "sell" ? PALETTE.gold : PALETTE.market),
-        t(` to [${pos[0].toFixed(1)}, ${pos[1].toFixed(1)}, ${pos[2].toFixed(1)}] and saved.`, PALETTE.soft),
+        bold(action === "sell" ? "Aura Broker" : "Aura Merchant", action === "sell" ? PALETTE.gold : PALETTE.market),
+        t(" here and saved!", PALETTE.soft),
       ]);
       return true;
     }
     if (action === "reset") {
       npcs.resetNpcPositions();
-      sendSuccess(playerId, [t("NPC positions reset to defaults.", PALETTE.soft)]);
+      sendSuccess(playerId, [t("NPCs moved back to start spots.", PALETTE.soft)]);
       return true;
     }
     if (action === "respawn") {
       npcs.respawnAllNpcs();
-      sendSuccess(playerId, [t("All NPCs respawned.", PALETTE.soft)]);
+      sendSuccess(playerId, [t("NPCs reloaded!", PALETTE.soft)]);
       return true;
     }
-    sendError(playerId, [t("Usage: /aura npc <sell|market|reset|respawn>", PALETTE.error)]);
+    sendError(playerId, [t("Type: /aura npc <sell|market|reset|respawn>", PALETTE.error)]);
     return true;
   }
 
   if (sub === "restock") {
     if (!owner) {
-      sendError(playerId, [t("Only the world owner can restock the Aura Market.", PALETTE.error)]);
+      sendError(playerId, [t("Only the world owner can do this.", PALETTE.error)]);
       return true;
     }
     market.restockMarket(true);
@@ -216,7 +216,7 @@ export function handlePlayerCommand(playerId, rawCommand) {
 
   if (sub === "event") {
     if (!owner) {
-      sendError(playerId, [t("Only the world owner can control world events.", PALETTE.error)]);
+      sendError(playerId, [t("Only the world owner can do this.", PALETTE.error)]);
       return true;
     }
     if (!rest || rest.toLowerCase() === "random") {
@@ -229,13 +229,13 @@ export function handlePlayerCommand(playerId, rawCommand) {
       if (!events.endEvent(() => {
         for (const p of api.getPlayerIds()) rolls.refreshPlayerUi(p);
       })) {
-        sendInfo(playerId, [t("No world event is currently active.", PALETTE.muted)]);
+        sendInfo(playerId, [t("No event is running right now.", PALETTE.muted)]);
       }
       return true;
     }
     const found = getEventByName(rest);
     if (!found) {
-      sendError(playerId, [t("Unknown event. Available: " + events.listEventNames().join(", "), PALETTE.error)]);
+      sendError(playerId, [t("Event not found. Try: " + events.listEventNames().join(", "), PALETTE.error)]);
       return true;
     }
     events.startEvent(found, () => {
@@ -246,11 +246,11 @@ export function handlePlayerCommand(playerId, rawCommand) {
 
   if (sub === "give") {
     if (!owner) {
-      sendError(playerId, [t("Only the world owner can grant auras.", PALETTE.error)]);
+      sendError(playerId, [t("Only the world owner can do this.", PALETTE.error)]);
       return true;
     }
     if (parts.length < 3) {
-      sendError(playerId, [t("Usage: /aura give <aura name> [qty]", PALETTE.error)]);
+      sendError(playerId, [t("Type: /aura give <aura name> [amount]", PALETTE.error)]);
       return true;
     }
     const lastToken = parts[parts.length - 1];
@@ -259,7 +259,7 @@ export function handlePlayerCommand(playerId, rawCommand) {
     const auraName = (hasQty ? parts.slice(2, -1) : parts.slice(2)).join(" ");
     const aura = getAuraByName(auraName);
     if (!aura) {
-      sendError(playerId, [t("Unknown aura: " + auraName, PALETTE.error)]);
+      sendError(playerId, [t("Could not find aura: " + auraName, PALETTE.error)]);
       return true;
     }
     const delivery = inv.giveOrDropAuraItem(playerId, aura, qty);
@@ -269,35 +269,35 @@ export function handlePlayerCommand(playerId, rawCommand) {
       inv.scanPlayerAuras(playerId, false);
       rolls.refreshPlayerUi(playerId);
       const suffix = delivery.dropped > 0
-        ? (delivery.added > 0 ? ` (${delivery.dropped} dropped on ground)` : " (dropped on ground)")
+        ? (delivery.added > 0 ? ` (${delivery.dropped} on ground)` : " (on ground)")
         : "";
       sendSuccess(playerId, [
-        t("Granted " + delivery.total + "x ", PALETTE.soft),
+        t("Gave " + delivery.total + "x ", PALETTE.soft),
         icon(aura.block),
         t(" ", PALETTE.text),
         bold(aura.name, aura.nameColor),
         t(suffix, PALETTE.warn),
       ]);
     } else {
-      sendError(playerId, [t("Inventory full.", PALETTE.error)]);
+      sendError(playerId, [t("Your bag is full!", PALETTE.error)]);
     }
     return true;
   }
 
   if (sub === "money" || sub === "coins") {
     if (!owner) {
-      sendError(playerId, [t("Only the world owner can grant Coins.", PALETTE.error)]);
+      sendError(playerId, [t("Only the world owner can do this.", PALETTE.error)]);
       return true;
     }
     const amount = parseInt(parts[2], 10);
     if (!Number.isFinite(amount)) {
-      sendError(playerId, [t("Usage: /aura money <amount>", PALETTE.error)]);
+      sendError(playerId, [t("Type: /aura money <amount>", PALETTE.error)]);
       return true;
     }
     const balance = store.addPlayerMoney(playerId, amount, amount > 0);
     rolls.refreshPlayerUi(playerId);
     shop.renderMarketShop(playerId);
-    sendSuccess(playerId, [icon("Gold Coin"), t(" Balance updated: ", PALETTE.soft), bold(formatNumber(balance) + " Coins", PALETTE.gold)]);
+    sendSuccess(playerId, [icon("Gold Coin"), t(" You now have ", PALETTE.soft), bold(formatNumber(balance) + " Coins.", PALETTE.gold)]);
     return true;
   }
 

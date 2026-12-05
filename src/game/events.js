@@ -111,14 +111,15 @@ export function startEvent(event, onChange = null) {
     chatLine(
       [
         icon(chosen.icon, chosen.color),
-        t(" Event Started: ", PALETTE.soft),
+        t(" Event: ", PALETTE.soft),
         bold(chosen.name, chosen.color),
+        t("!", PALETTE.soft),
         sep(),
         t("Luck " + formatMult(chosen.luckMultiplier), PALETTE.luck),
         sep(),
-        t("Roll " + formatMult(chosen.rollSpeedMultiplier), PALETTE.brand),
+        t("Rolls " + formatMult(chosen.rollSpeedMultiplier), PALETTE.brand),
         sep(),
-        t("Speed " + formatMult(chosen.speedMultiplier), PALETTE.soft),
+        t("Walk " + formatMult(chosen.speedMultiplier), PALETTE.soft),
         sep(),
         t(formatDuration(Math.ceil(chosen.duration / TICKS_PER_SECOND)), PALETTE.text),
       ],
@@ -147,9 +148,9 @@ export function endEvent(onChange = null) {
     chatLine(
       [
         icon(ended.icon, ended.color),
-        t(" Event ended: ", PALETTE.muted),
+        t(" ", PALETTE.text),
         bold(ended.name, ended.color),
-        t(" — skies returned to normal.", PALETTE.soft),
+        t(" ended!", PALETTE.soft),
       ],
       "fa-solid fa-circle-info",
       PALETTE.soft,

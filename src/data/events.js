@@ -18,7 +18,7 @@ export const EVENTS = [
     skyLight: "#93C5FD",
     color: "#93C5FD",
     icon: "fa-solid fa-moon",
-    tagline: "Doubled luck beneath a sapphire sky.",
+    tagline: "2x Luck under a blue sky!",
   },
   {
     name: "Solar Flare",
@@ -31,7 +31,7 @@ export const EVENTS = [
     skyLight: "#FCA5A5",
     color: "#FDBA74",
     icon: "fa-solid fa-sun-bright",
-    tagline: "Blazing rolls and boosted movement speed.",
+    tagline: "Fast rolls and fast walking!",
   },
   {
     name: "Void Storm",
@@ -44,7 +44,7 @@ export const EVENTS = [
     skyLight: "#C4B5FD",
     color: "#C4B5FD",
     icon: "VoidJump",
-    tagline: "Gravity deepens while rare auras surface.",
+    tagline: "Slow walk, much better Luck!",
   },
   {
     name: "Cosmic Tide",
@@ -57,7 +57,7 @@ export const EVENTS = [
     skyLight: "#7DD3FC",
     color: "#7DD3FC",
     icon: "fa-solid fa-planet-ringed",
-    tagline: "Balanced surge of cosmic fortune and pace.",
+    tagline: "More Luck and faster rolls!",
   },
   {
     name: "Time Freeze",
@@ -70,7 +70,7 @@ export const EVENTS = [
     skyLight: "#67E8F9",
     color: "#67E8F9",
     icon: "fa-solid fa-hourglass",
-    tagline: "Time slows down for massive luck gains.",
+    tagline: "Slow motion, huge Luck boost!",
   },
   {
     name: "Chaos Rift",
@@ -83,7 +83,7 @@ export const EVENTS = [
     skyLight: "#FDA4AF",
     color: "#FB7185",
     icon: "fa-solid fa-bolt",
-    tagline: "Hyper-speed rolling through unstable space.",
+    tagline: "Super fast rolls and walking!",
   },
   {
     name: "Starfall Shower",
@@ -96,7 +96,7 @@ export const EVENTS = [
     skyLight: "#E0E7FF",
     color: "#E0E7FF",
     icon: "fa-solid fa-star",
-    tagline: "Falling stars amplify every aura roll.",
+    tagline: "Falling stars boost your Luck!",
   },
   {
     name: "Golden Hour",
@@ -109,7 +109,7 @@ export const EVENTS = [
     skyLight: "#FDE68A",
     color: "#FDE047",
     icon: "Gold Coin",
-    tagline: "Warm golden glow with rich fortune.",
+    tagline: "Golden sky with big Luck!",
   },
   {
     name: "Aurora Borealis",
@@ -122,7 +122,7 @@ export const EVENTS = [
     skyLight: "#99F6E4",
     color: "#5EEAD4",
     icon: "Glowing",
-    tagline: "Shifting emerald ribbons energise your rolls.",
+    tagline: "Glowing sky with faster rolls!",
   },
   {
     name: "Emerald Solstice",
@@ -135,7 +135,7 @@ export const EVENTS = [
     skyLight: "#A7F3D0",
     color: "#6EE7B7",
     icon: "Lucky Clover",
-    tagline: "Clover-blessed skies favour rare discoveries.",
+    tagline: "Lucky green sky for rare drops!",
   },
   {
     name: "Prismatic Eclipse",
@@ -148,7 +148,7 @@ export const EVENTS = [
     skyLight: "#F5D0FE",
     color: "#F0ABFC",
     icon: "Rainbow Wool",
-    tagline: "A rare alignment showering prismatic luck.",
+    tagline: "Rare sky with huge Luck!",
   },
   {
     name: "Astral Convergence",
@@ -161,7 +161,7 @@ export const EVENTS = [
     skyLight: "#FEF9C3",
     color: "#FEF08A",
     icon: "Astral Shard",
-    tagline: "Mythic convergence — peak luck and roll speed.",
+    tagline: "Best event! Huge Luck and fast rolls!",
   },
 ];
 

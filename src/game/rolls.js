@@ -95,11 +95,11 @@ export function processRoll(playerId, rng = Math.random) {
     if (now - (lastFullWarnAt.get(playerId) || 0) >= 4000) {
       lastFullWarnAt.set(playerId, now);
       sendWarn(playerId, [
-        t("Your inventory is full! Visit ", PALETTE.warn),
+        t("Your bag is full! Sell auras at ", PALETTE.warn),
         bold("Aura Broker", PALETTE.gold),
-        t(" or open ", PALETTE.warn),
+        t(" or in the ", PALETTE.warn),
         bold("Sell", PALETTE.gold),
-        t(" in the Shop to clear space.", PALETTE.warn),
+        t(" shop.", PALETTE.warn),
       ]);
       hud.playSound(playerId, "beep", 0.45, 0.7);
     }
@@ -112,11 +112,11 @@ export function processRoll(playerId, rng = Math.random) {
     if (rolled.chance >= 50 || now - (lastFullWarnAt.get(playerId) || 0) >= 4000) {
       lastFullWarnAt.set(playerId, now);
       sendWarn(playerId, [
-        t("Inventory full — dropped ", PALETTE.warn),
+        t("Bag full! Dropped ", PALETTE.warn),
         icon(rolled.block),
         t(" ", PALETTE.text),
         bold(rolled.name, rolled.nameColor),
-        t(" on the ground!", PALETTE.warn),
+        t(" on the ground.", PALETTE.warn),
       ]);
     }
   }
@@ -188,7 +188,7 @@ export function tryEquipHeldAura(playerId, verboseIfInvalid = false) {
   const aura = parseAuraFromItem(held);
   if (!aura) {
     if (verboseIfInvalid) {
-      sendError(playerId, [t("Hold an aura block in your hand first, then sneak + click.", PALETTE.soft)]);
+      sendError(playerId, [t("Hold an aura first, then Sneak + Click to wear it.", PALETTE.soft)]);
     }
     return false;
   }
@@ -202,7 +202,7 @@ export function tryEquipHeldAura(playerId, verboseIfInvalid = false) {
   const tier = getTierById(aura.tier);
   hud.playSound(playerId, "equip_leather1", 0.65, 1.1);
   sendSuccess(playerId, [
-    t("Equipped ", PALETTE.soft),
+    t("Now wearing ", PALETTE.soft),
     icon(aura.block),
     t(" ", PALETTE.text),
     bold(aura.name, aura.nameColor),
@@ -222,9 +222,9 @@ export function unequipAura(playerId, fromShop = false) {
   hud.updatePlayerNameTag(playerId, null);
   refreshPlayerUi(playerId);
   if (fromShop) {
-    hud.sendShopBanner(playerId, [icon("fa-solid fa-check", PALETTE.success), t(" Unequipped " + prev.name + ".", PALETTE.soft)]);
+    hud.sendShopBanner(playerId, [icon("fa-solid fa-check", PALETTE.success), t(" Took off " + prev.name + ".", PALETTE.soft)]);
   } else {
-    sendInfo(playerId, [t("Unequipped ", PALETTE.soft), bold(prev.name, prev.nameColor), t(".", PALETTE.soft)]);
+    sendInfo(playerId, [t("Took off ", PALETTE.soft), bold(prev.name, prev.nameColor), t(".", PALETTE.soft)]);
   }
   return true;
 }
@@ -236,8 +236,8 @@ export function toggleAutoRoll(playerId) {
   hud.playSound(playerId, "phoneTap", 0.5, next ? 1.2 : 0.85);
   sendInfo(playerId, [
     icon("fa-solid fa-arrows-rotate", next ? PALETTE.success : PALETTE.muted),
-    t(" Auto-Roll ", PALETTE.soft),
-    bold(next ? "ENABLED" : "DISABLED", next ? PALETTE.success : PALETTE.muted),
+    t(" Auto-Roll: ", PALETTE.soft),
+    bold(next ? "ON" : "OFF", next ? PALETTE.success : PALETTE.muted),
   ]);
   refreshPlayerUi(playerId);
   return next;
