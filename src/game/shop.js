@@ -33,7 +33,7 @@ import {
   SHOP_CATEGORIES,
 } from "../config.js";
 import { AURAS, getAuraByName } from "../data/auras.js";
-import { getTierById } from "../data/tiers.js";
+import { getTierById, getTierMaxChanceExclusive, TIERS } from "../data/tiers.js";
 import { buildQuantityOptions, parseQuantityInput } from "../core/inventory.js";
 import { getAuraBuyValue, getAuraSellValue, SELL_FORMULA_LABEL } from "../core/pricing.js";
 import {
@@ -203,6 +203,26 @@ export function forgetPlayerShop(playerId) {
   dropdownAuraLookup.delete(playerId);
 }
 
+/** Options du menu déroulant "Sell By Rarity" (`"Common"`, `"Uncommon and under"`, ...). */
+const SELL_TIER_OPTIONS = TIERS.map((tier, idx) => ({
+  id: tier.id,
+  tier,
+  label: idx === 0 ? tier.label : `${tier.label} and under`,
+  maxChanceExclusive: getTierMaxChanceExclusive(tier.id),
+}));
+const SELL_TIER_LABELS = SELL_TIER_OPTIONS.map((opt) => opt.label);
+
+function resolveSellTierOption(input, fallbackTierId = "uncommon") {
+  if (typeof input === "string" && input.trim().length > 0) {
+    const clean = input.trim().toLowerCase();
+    const byInput = SELL_TIER_OPTIONS.find(
+      (opt) => opt.label.toLowerCase() === clean || opt.id === clean || opt.tier.label.toLowerCase() === clean,
+    );
+    if (byInput) return byInput;
+  }
+  return SELL_TIER_OPTIONS.find((opt) => opt.id === fallbackTierId) || SELL_TIER_OPTIONS[1];
+}
+
 // =========================================================================
 // 1. CATÉGORIE "SELL"
 // =========================================================================
@@ -222,22 +242,26 @@ export function renderSellShop(playerId) {
     .filter(Boolean)
     .sort((a, b) => b.chance - a.chance);
 
-  // Calcule doublons & Common/Uncommon vendables
+  const selectedTierOpt = resolveSellTierOption(null, store.getSellMaxTierId(playerId));
+
+  // Calcule doublons, total vendable (hors 1 copie équipée) & aperçu du palier choisi
   let dupCount = 0;
   let dupValue = 0;
+  let totalSellable = 0;
   let lowCount = 0;
   let lowValue = 0;
   for (let i = 0; i < ownedAuras.length; i++) {
     const aura = ownedAuras[i];
     const qty = summary.counts[aura.name] || 0;
     const unit = getAuraSellValue(aura);
+    const keep = equippedName === aura.name ? 1 : 0;
+    const sellable = Math.max(0, qty - keep);
+    totalSellable += sellable;
     if (qty > 1) {
       dupCount += qty - 1;
       dupValue += (qty - 1) * unit;
     }
-    if (aura.chance < 50) {
-      const keep = equippedName === aura.name ? 1 : 0;
-      const sellable = Math.max(0, qty - keep);
+    if (aura.chance < selectedTierOpt.maxChanceExclusive) {
       lowCount += sellable;
       lowValue += sellable * unit;
     }
@@ -291,27 +315,31 @@ export function renderSellShop(playerId) {
       : [t("You have no duplicate auras to sell.", PALETTE.muted)],
   });
 
-  // Bouton rapide : Sell Common & Uncommon
+  // Bouton rapide avec menu déroulant : Sell By Rarity ("Common", "Uncommon and under", ...)
   setPlayerItem(playerId, CAT_SELL, "sell_low_tiers", {
     image: "Cobweb",
     sortPriority: 960,
-    canBuy: lowCount > 0,
+    canBuy: totalSellable > 0,
     buyButtonText: lowCount > 0
-      ? [icon("Gold Coin"), bold(" +" + formatCompact(lowValue), PALETTE.gold)]
-      : [t("None Found", PALETTE.muted)],
-    customTitle: [icon("fa-solid fa-trash-can", PALETTE.warn), bold(" Sell Common & Uncommon", PALETTE.warn)],
-    description: lowCount > 0
-      ? [
-          t("Sells all auras below ", PALETTE.soft),
-          bold("1/50", PALETTE.brand),
-          t(" (keeps 1 copy if equipped).\n", PALETTE.soft),
-          t("Selling: ", PALETTE.muted),
-          bold(formatNumber(lowCount) + " auras\n", PALETTE.text),
-          t("Payout: ", PALETTE.muted),
-          icon("Gold Coin"),
-          bold(" " + formatNumber(lowValue) + " Coins", PALETTE.gold),
-        ]
-      : [t("No Common or Uncommon auras to sell.", PALETTE.muted)],
+      ? [icon("Gold Coin"), bold(" Sell (+" + formatCompact(lowValue) + ")", PALETTE.gold)]
+      : totalSellable > 0
+        ? "Sell Tier"
+        : [t("None Found", PALETTE.muted)],
+    customTitle: [icon("fa-solid fa-trash-can", PALETTE.warn), bold(" Sell By Rarity", PALETTE.warn)],
+    description: [
+      t("Pick max rarity to sell (keeps equipped).\n", PALETTE.soft),
+      t("Preset: ", PALETTE.muted),
+      bold(selectedTierOpt.label, selectedTierOpt.tier.color),
+      lowCount > 0
+        ? bold(" (" + formatNumber(lowCount) + " = +" + formatCompact(lowValue) + ")", PALETTE.gold)
+        : t(" (0 in bag)", PALETTE.muted),
+    ],
+    userInput: {
+      type: "dropdown",
+      dropdownOptions: SELL_TIER_LABELS,
+      initialValue: selectedTierOpt.label,
+      autoSubmit: false,
+    },
   });
 
   // Sélecteur complet (libellés courts au-delà de 20 types pour rester sous BUDGET_SHOP)
@@ -713,10 +741,17 @@ function handleSellAction(playerId, itemKey, userInput) {
   }
 
   if (itemKey === "sell_low_tiers") {
+    const tierOpt = resolveSellTierOption(userInput, store.getSellMaxTierId(playerId));
+    store.setSellMaxTierId(playerId, tierOpt.id);
     const equippedName = store.getEquippedAuraName(playerId);
-    const res = inv.removeAurasBelowChance(playerId, 50, equippedName);
+    const res = inv.removeAurasBelowChance(playerId, tierOpt.maxChanceExclusive, equippedName);
     if (res.soldCount <= 0) {
-      sendShopBanner(playerId, [icon("fa-solid fa-circle-info", PALETTE.soft), t(" No Common or Uncommon auras to sell.", PALETTE.soft)]);
+      sendShopBanner(playerId, [
+        icon("fa-solid fa-circle-info", PALETTE.soft),
+        t(" No ", PALETTE.soft),
+        bold(tierOpt.label, tierOpt.tier.color),
+        t(" auras to sell.", PALETTE.soft),
+      ]);
       renderSellShop(playerId);
       return;
     }
@@ -726,7 +761,9 @@ function handleSellAction(playerId, itemKey, userInput) {
       icon("Gold Coin"),
       bold(" +" + formatNumber(res.totalEarned) + " Coins", PALETTE.gold),
       sep(),
-      t("Sold " + formatNumber(res.soldCount) + " Common/Uncommon auras", PALETTE.soft),
+      t("Sold " + formatNumber(res.soldCount) + " (", PALETTE.soft),
+      bold(tierOpt.label, tierOpt.tier.color),
+      t(")", PALETTE.soft),
     ]);
     renderSellShop(playerId);
     renderMarketShop(playerId);

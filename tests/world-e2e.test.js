@@ -559,3 +559,67 @@ test("E2E : inventaire plein -> les auras tirées (roll + Auto-Roll [F]) et /aur
   assert.equal(h.itemDrops[3].attributes?.customAttributes?.auraName, "Omniverse");
   assert.deepEqual(h.logs, []);
 });
+
+test("E2E : Sell By Rarity — menu déroulant par palier ('Common', 'Uncommon and under', ...) + protection équipée + persistance", () => {
+  const earth = getAuraByName("Earth");       // Common (1/2)
+  const frost = getAuraByName("Frost");       // Uncommon (1/16)
+  const voidA = getAuraByName("Void");        // Rare (1/55)
+  const prism = getAuraByName("Prism");       // Epic (1/200)
+  const nebula = getAuraByName("Nebula");     // Legendary (1/1000)
+
+  const h = createWorldHarness();
+  const p = h.addPlayer("p1", {
+    inventory: {
+      0: { name: earth.block, amount: 2, attributes: buildAuraItemAttributes(earth) },
+      1: { name: frost.block, amount: 1, attributes: buildAuraItemAttributes(frost) },
+      2: { name: voidA.block, amount: 1, attributes: buildAuraItemAttributes(voidA) },
+      3: { name: prism.block, amount: 2, attributes: buildAuraItemAttributes(prism) },
+      4: { name: nebula.block, amount: 1, attributes: buildAuraItemAttributes(nebula) },
+    },
+  });
+
+  // Équipe Prism (2 exemplaires -> doit garder 1 copie protégée si on vend Epic and under)
+  p.selectedSlot = 3;
+  p.crouching = true;
+  h.context.onPlayerClick("p1", false, 0, 0, 0, "Air", null);
+  p.crouching = false;
+
+  h.context.AuraRNG.openSell("p1");
+  const tile = h.getShopItems("p1", "sell").get("sell_low_tiers");
+  assert.equal(tile.userInput?.type, "dropdown");
+  assert.equal(tile.userInput.dropdownOptions[0], "Common");
+  assert.equal(tile.userInput.dropdownOptions[1], "Uncommon and under");
+  assert.equal(tile.userInput.dropdownOptions[2], "Rare and under");
+  assert.equal(tile.userInput.dropdownOptions.at(-1), "Sovereign and under");
+  assert.equal(tile.userInput.dropdownOptions.length, 11);
+  assert.ok(JSON.stringify(tile).length <= MAX_SHOP_ARG_BYTES);
+
+  // 1. Vend uniquement "Common" -> vend 2x Earth, garde Frost/Void/Prism/Nebula
+  h.buyShopItem("p1", "sell", "sell_low_tiers", "Common");
+  assert.equal(h.api.getItemSlot("p1", 0), null);
+  assert.equal(h.api.getItemSlot("p1", 1)?.amount, 1);
+  assert.equal(h.api.getCurrencyAmount("p1", "money"), 2 * getAuraSellValue(earth));
+  assert.equal(h.getShopItems("p1", "sell").get("sell_low_tiers").userInput.initialValue, "Common");
+  // Même avec 0 Common restantes, la tuile reste cliquable pour choisir un palier supérieur !
+  assert.equal(h.getShopItems("p1", "sell").get("sell_low_tiers").canBuy, true);
+
+  // 2. Vend "Epic and under" -> vend Frost, Void et 1x Prism (protège 1x Prism équipée), garde Nebula
+  const moneyBefore = h.api.getCurrencyAmount("p1", "money");
+  h.buyShopItem("p1", "sell", "sell_low_tiers", "Epic and under");
+  assert.equal(h.api.getItemSlot("p1", 1), null);
+  assert.equal(h.api.getItemSlot("p1", 2), null);
+  assert.equal(h.api.getItemSlot("p1", 3)?.amount, 1, "1 copie de Prism équipée doit rester");
+  assert.equal(h.api.getItemSlot("p1", 4)?.amount, 1, "Nebula (Legendary) ne doit pas être vendue");
+  assert.equal(
+    h.api.getCurrencyAmount("p1", "money"),
+    moneyBefore + getAuraSellValue(frost) + getAuraSellValue(voidA) + getAuraSellValue(prism),
+  );
+  assert.equal(h.api.getPlayerDbValue("p1", "aura_sell_max_tier"), "epic");
+
+  // 3. Vend "Sovereign and under" -> vend Nebula, laisse uniquement Prism équipée -> canBuy passe à false
+  h.buyShopItem("p1", "sell", "sell_low_tiers", "Sovereign and under");
+  assert.equal(h.api.getItemSlot("p1", 4), null);
+  assert.equal(h.api.getItemSlot("p1", 3)?.amount, 1);
+  assert.equal(h.getShopItems("p1", "sell").get("sell_low_tiers").canBuy, false);
+  assert.deepEqual(h.logs, []);
+});
