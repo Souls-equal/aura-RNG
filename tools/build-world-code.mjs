@@ -39,6 +39,7 @@ const CALLBACKS = [
   "onPlayerBoughtShopItem",
   "onPlayerAttemptChangeBlock",
   "onPlayerChangeBlock",
+  "onPlayerDropItem",
   "onPlayerChat",
   "onEntityDeleted",
   "playerCommand",

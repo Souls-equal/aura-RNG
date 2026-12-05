@@ -272,6 +272,11 @@ test("E2E : roll, protection anti-placement de bloc aura, préfixe chat, événe
   assert.equal(h.context.onPlayerAttemptChangeBlock("guest", 0, 1, 0, "Air", "Dirt"), "preventChange");
   assert.equal(h.context.onPlayerChangeBlock("guest", 0, 1, 0, "Grass", "Dirt"), "preventChange");
 
+  // Protection anti-drop : aucun joueur ne peut dropper un item au sol
+  const auraBlock = h.players.get("guest").inventory[auraSlot].name;
+  assert.equal(h.context.onPlayerDropItem("guest", 0, 1, 0, auraBlock, 1, auraSlot), "preventDrop");
+  assert.equal(h.context.onPlayerDropItem("owner", 12, 4, -8, "Stone", 1, 0), "preventDrop");
+
   // Sans aura équipée : broadcast uniforme aussi (`Nom: message`) + return false
   const broadcastsBefore = h.broadcasts.length;
   assert.equal(h.context.onPlayerChat("guest", "Salut !", "global"), false);

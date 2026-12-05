@@ -62,6 +62,7 @@ store.registerMoneyChangedHook((playerId, coins) => {
 if (hasApi("setCallbackValueFallback")) {
   try { api.setCallbackValueFallback("onPlayerAttemptChangeBlock", undefined); } catch (_) {}
   try { api.setCallbackValueFallback("onPlayerChangeBlock", undefined); } catch (_) {}
+  try { api.setCallbackValueFallback("onPlayerDropItem", "preventDrop"); } catch (_) {}
   try { api.setCallbackValueFallback("onPlayerChat", undefined); } catch (_) {}
   try { api.setCallbackValueFallback("playerCommand", undefined); } catch (_) {}
 }
@@ -316,6 +317,10 @@ onPlayerChangeBlock = (playerId, _x, _y, _z, fromBlock, toBlock) => {
   } catch (error) {
     reportError("onPlayerChangeBlock", error);
   }
+};
+
+onPlayerDropItem = (_playerId, _x, _y, _z, _itemName, _itemAmount, _fromIdx) => {
+  return "preventDrop";
 };
 
 onPlayerChat = (playerId, chatMessage, _channelName) => {
