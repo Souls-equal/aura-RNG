@@ -5,7 +5,7 @@
 - `src/config.js` — Constantes de gameplay, économie, timer Market, positions PNJ par défaut, palette CSS, clés DB.
 - `src/data/`
   - `tiers.js` — 11 paliers de rareté (`Common` -> `Sovereign`), couleurs claires, icônes, sons, bordures et presets de feux d'artifice.
-  - `auras.js` — 150 auras (58 originales + 92 nouvelles) associées à 36 formes 3D, une échelle automatique `getAuraScaleForChance` (`0.72x` -> `3.35x`) et des blocs Bloxd vérifiés.
+  - `auras.js` — 150 auras (58 originales + 92 nouvelles) associées à 36 formes 3D, une échelle automatique `getAuraScaleForChance` (`0.70x` -> `6.20x`) et des blocs Bloxd vérifiés.
   - `events.js` — 12 événements mondiaux pondérés (ciel, lumière, multiplicateurs de Luck, vitesse de roll et déplacement).
 - `src/core/` (fonctions pures, sans dépendance à `api`)
   - `pricing.js` — Formules `getAuraSellValue` et `getAuraBuyValue` (`sell < buy` garanti).
@@ -19,7 +19,7 @@
   - `store.js` — `PlayerDb` / `LobbyDb` + intégration Bloxd Currency API (`api.setCurrency` / `giveCurrencyAmount`) avec migration automatique depuis `playerDb("money")` et index de collection encodé en base36.
   - `playerInventory.js` — Scan instantané de l'inventaire, suppression **exacte par slot** via `api.setItemSlot` et drop automatique au sol (`api.createItemDrop`, `mergeItems: false`) quand l'inventaire est plein (`giveOrDropAuraItem`).
   - `music.js` — Lecture musicale ambiante **en boucle** par joueur (machine à états `null` → tick suivant `song` basée sur les durées officielles Bloxd, inspirée de `christmas-party`).
-  - `auraShapes.js` — 36 formes 3D animées (dont 14 géométries avancées inspirées de `Bloxd-Particle-studio` en placement net `pos1 === pos2` + entrelacement multi-frames), couches de rareté automatiques (`Legendary+` -> `Sovereign`), ornements `BloxdBlock` sur `HeadMesh` évolutifs + 1 à 2 anneaux `ParticleEmitter` suivis côté client (`Divine+`) + célébrations de drops.
+  - `auraShapes.js` — 36 formes 3D animées (dont 14 géométries avancées inspirées de `Bloxd-Particle-studio` en placement net `pos1 === pos2` + entrelacement multi-frames), couches de rareté monumentales automatiques (`Rare+` -> `Sovereign`), ornements `BloxdBlock` sur `HeadMesh` évolutifs (jusqu'à `0.84`) + 1 à 3 anneaux `ParticleEmitter` empilés suivis côté client (`Legendary+` / `Divine+` / `Transcendent+`) + célébrations de drops.
   - `hud.js` — `RightInfoText`, `middleTextTop`, `headerChips`, `middleTextLower`, `queueMiddleTextUpper`, `sendFlyingMiddleMessage`, `nameTagInfo`, `lobbyLeaderboardInfo/Values`, `dialogue` auto-effacé.
   - `events.js` — Cycle et persistance des événements mondiaux.
   - `market.js` — Rotation périodique de 6 auras totalement aléatoires et persistance `LobbyDb`.

@@ -112,7 +112,7 @@ function emitPoint(ctx, x, y, z, opts = {}) {
 /** Émission nette façon Bloxd-Particle-studio (`pos1 === pos2`, quasi-stationnaire)
  *  pour tracer des sceaux, étoiles, épées, spirographes et polyèdres impeccables. */
 function emitCrisp(ctx, x, y, z, opts = {}) {
-  const life = opts.life ?? 0.46;
+  const life = (opts.life ?? 0.46) * (ctx.lifeScale || 1);
   const size = (opts.size ?? 0.19) * ctx.sizeScale;
   const driftY = opts.driftY ?? 0.02;
   const texture = opts.texture || ctx.aura.particle;
@@ -474,11 +474,12 @@ const SHAPES = {
   orbitalSpheres(ctx) {
     const spheres = scaledCount(3, ctx.density, 2);
     const orbitR = 1.2 * ctx.s;
+    const baseY = Math.max(1.15, 0.35 + orbitR * Math.sin(0.62) * 0.72);
     for (let s = 0; s < spheres; s++) {
       const baseA = ctx.t * (1.55 + s * 0.25) + (s * TAU) / spheres;
       const tilt = (s - 1) * 0.62;
       const ox = Math.cos(baseA) * orbitR;
-      const oy = 1.15 + Math.sin(baseA) * Math.sin(tilt) * orbitR * 0.72;
+      const oy = baseY + Math.sin(baseA) * Math.sin(tilt) * orbitR * 0.72;
       const oz = Math.sin(baseA) * Math.cos(tilt) * orbitR;
       emitPoint(ctx, ctx.px + ox, ctx.py + oy, ctx.pz + oz, {
         size: 0.34,
@@ -492,7 +493,7 @@ const SHAPES = {
       emitCrisp(
         ctx,
         ctx.px + Math.cos(tailA) * orbitR,
-        ctx.py + 1.15 + Math.sin(tailA) * Math.sin(tilt) * orbitR * 0.72,
+        ctx.py + baseY + Math.sin(tailA) * Math.sin(tilt) * orbitR * 0.72,
         ctx.pz + Math.sin(tailA) * Math.cos(tilt) * orbitR,
         { size: 0.19, life: 0.4, gradient: ctx.altGradient },
       );
@@ -579,24 +580,25 @@ const SHAPES = {
     const discN = scaledCount(14, ctx.density, 7);
     const outerR = 1.5 * ctx.s;
     const tilt = 0.34;
+    const cy = ctx.py + Math.max(1.05, 0.3 + outerR * tilt);
     for (let i = 0; i < discN; i++) {
       const a = (i / discN) * TAU + ctx.t * 2.9;
       const r = outerR * (0.45 + 0.55 * (i % 2 === 0 ? 1 : 0.72));
       const x = ctx.px + Math.cos(a) * r;
       const z = ctx.pz + Math.sin(a) * r;
-      const y = ctx.py + 1.05 + Math.sin(a) * r * tilt;
+      const y = cy + Math.sin(a) * r * tilt;
       emitPoint(ctx, x, y, z, {
         size: 0.2,
         life: 0.36,
         speed: 0.68,
-        dir1: [(ctx.px - x) * 0.8, (ctx.py + 1.05 - y) * 0.8, (ctx.pz - z) * 0.8],
-        dir2: [(ctx.px - x) * 1.1, (ctx.py + 1.05 - y) * 1.1, (ctx.pz - z) * 1.1],
+        dir1: [(ctx.px - x) * 0.8, (cy - y) * 0.8, (ctx.pz - z) * 0.8],
+        dir2: [(ctx.px - x) * 1.1, (cy - y) * 1.1, (ctx.pz - z) * 1.1],
         gravity: [0, 0, 0],
         texture: i % 2 === 0 ? ctx.aura.particle : ctx.aura.accentParticle,
         gradient: i % 2 === 0 ? ctx.gradient : ctx.altGradient,
       });
     }
-    emitPoint(ctx, ctx.px, ctx.py + 1.05, ctx.pz, {
+    emitPoint(ctx, ctx.px, cy, ctx.pz, {
       size: 0.42,
       life: 0.28,
       speed: 0.05,
@@ -651,7 +653,7 @@ const SHAPES = {
   starburst(ctx) {
     const rays = scaledCount(8, ctx.density, 4);
     const r = 1.48 * ctx.s;
-    const cy = ctx.py + 1.2 + 0.12 * ctx.s;
+    const cy = ctx.py + Math.max(1.2, 0.3 + r * Math.sin(0.55));
     const start = ctx.frame % 2;
     for (let i = start; i < rays; i += 2) {
       const a = (i / rays) * TAU + ctx.t * 0.9;
@@ -716,8 +718,8 @@ const SHAPES = {
 
   divineCross(ctx) {
     const rot = ctx.t * 0.62;
-    const beamH = 2.6 + 0.55 * ctx.s;
-    const span = 1.25 * ctx.s;
+    const beamH = 2.6 + 1.45 * ctx.s;
+    const span = 1.45 * ctx.s;
     const barY = ctx.py + beamH * 0.64;
     const vSteps = scaledCount(6, ctx.density, 4);
     emitSegment(ctx, [ctx.px, ctx.py + 0.2, ctx.pz], [ctx.px, ctx.py + beamH, ctx.pz], vSteps, {
@@ -878,9 +880,9 @@ const SHAPES = {
   torusKnot(ctx) {
     const p = 3;
     const q = 5;
-    const major = 1.05 * ctx.s;
-    const minor = 0.42 * ctx.s;
-    const cy = ctx.py + 1.28 + 0.12 * ctx.s;
+    const major = 1.15 * ctx.s;
+    const minor = 0.48 * ctx.s;
+    const cy = ctx.py + Math.max(1.35, 0.4 + major * 0.96);
     const total = scaledCount(36, ctx.density, 18);
     const stride = 2;
     const yaw = ctx.t * 0.72;
@@ -903,10 +905,10 @@ const SHAPES = {
 
   /** 26. Tesseract / hypercube 3D (cube imbriqué + 8 arêtes diagonales). */
   tesseractCage(ctx) {
-    const outer = 1.06 * ctx.s;
+    const outer = 1.18 * ctx.s;
     const pulse = 0.48 + Math.sin(ctx.t * 1.7) * 0.08;
     const inner = outer * pulse;
-    const cy = ctx.py + 1.22 + outer * 0.18;
+    const cy = ctx.py + Math.max(1.3, 0.35 + outer * 1.34);
     const yaw = ctx.t * 0.65;
     const pitch = 0.28 * Math.sin(ctx.t * 0.8);
 
@@ -957,18 +959,18 @@ const SHAPES = {
   /** 27. Anneau d'épées flottantes verticales en orbite (`sword-ring`!). */
   swordRing(ctx) {
     const swords = ctx.aura.chance >= 100_000 ? 6 : 4;
-    const r = 1.28 * ctx.s;
+    const r = 1.36 * ctx.s;
     const rot = ctx.t * 0.9;
-    const hScale = 0.72 * Math.min(1.85, 0.7 + ctx.s * 0.42);
+    const hScale = Math.min(3.6, 0.58 + ctx.s * 0.54);
     // Dessine la moitié des épées par sous-frame pour des lames ultra-nettes
     for (let i = ctx.frame % 2; i < swords; i += 2) {
       const a = (i / swords) * TAU + rot;
-      const bob = Math.sin(ctx.t * 2.6 + i * 1.4) * 0.16;
+      const bob = Math.sin(ctx.t * 2.6 + i * 1.4) * (0.16 + ctx.s * 0.05);
       const cx = ctx.px + Math.cos(a) * r;
       const cz = ctx.pz + Math.sin(a) * r;
       const tx = -Math.sin(a);
       const tz = Math.cos(a);
-      const cy = ctx.py + 1.25 + bob;
+      const cy = ctx.py + 1.1 + hScale * 1.02 + bob;
       const tipY = cy - 0.95 * hScale;
       const guardY = cy + 0.42 * hScale;
       const pommelY = cy + 0.88 * hScale;
@@ -1017,7 +1019,7 @@ const SHAPES = {
         const u = k / steps;
         const arch = Math.sin(u * Math.PI);
         const rr = (baseR + (bloomR - baseR) * arch) * breathe;
-        const vy = 0.16 + Math.pow(u, 0.78) * (1.28 * Math.min(1.9, 0.68 + ctx.s * 0.38));
+        const vy = 0.18 + Math.pow(u, 0.78) * Math.min(6.4, 0.9 + ctx.s * 0.92);
         const spread = (1 - Math.abs(2 * u - 1)) * halfSpan * 0.78;
         if (k === steps) {
           emitCrisp(ctx, ctx.px + Math.cos(aCenter) * bloomR * 0.92 * breathe, ctx.py + vy, ctx.pz + Math.sin(aCenter) * bloomR * 0.92 * breathe, {
@@ -1119,24 +1121,24 @@ const SHAPES = {
       for (const side of [-1, 1]) {
         for (let i = (ctx.frame + ti) % 2 === 0 ? 1 : 2; i <= pts; i += 2) {
           const u = i / pts;
-          const spread = (0.28 + u * w.span) * ctx.s;
-          const back = -(w.back + u * 0.42 + Math.sin(u * Math.PI) * flap) * ctx.s;
-          const rise = Math.sin(u * Math.PI * 0.86) * w.arch * Math.min(2.1, 0.72 + ctx.s * 0.42);
+          const spread = (0.32 + u * w.span) * ctx.s;
+          const back = -(w.back + u * 0.45 + Math.sin(u * Math.PI) * flap) * ctx.s;
+          const rise = Math.sin(u * Math.PI * 0.86) * w.arch * Math.min(4.8, 0.75 + ctx.s * 0.68);
           const x = ctx.px + basis.rx * (side * spread) + basis.fx * back;
           const z = ctx.pz + basis.rz * (side * spread) + basis.fz * back;
-          const y = ctx.py + w.yOff + rise;
+          const y = ctx.py + w.yOff + Math.max(0, ctx.s - 1.2) * 0.38 + rise;
           emitCrisp(ctx, x, y, z, {
-            size: 0.22 * (1.14 - u * 0.26),
-            life: 0.48,
+            size: 0.24 * (1.16 - u * 0.24),
+            life: 0.5,
             texture: w.alt ? ctx.aura.accentParticle : ctx.aura.particle,
             gradient: w.alt ? ctx.altGradient : ctx.gradient,
           });
         }
       }
     }
-    // Auréole inclinée au-dessus de la tête
-    const haloR = 0.68 * Math.min(2.0, 0.75 + ctx.s * 0.35);
-    const haloY = ctx.py + 2.38 + 0.14 * ctx.s;
+    // Auréole inclinée monumentale au-dessus de la tête
+    const haloR = 0.72 * Math.min(4.2, 0.75 + ctx.s * 0.56);
+    const haloY = ctx.py + 2.4 + 0.52 * ctx.s;
     for (let i = ctx.frame % 2; i < 10; i += 2) {
       const a = (i / 10) * TAU + ctx.t * 1.4;
       emitCrisp(
@@ -1164,7 +1166,7 @@ const SHAPES = {
       const ca = Math.cos(a);
       const sa = Math.sin(a);
       const standing = i % 2 === 1;
-      const ringY = ctx.py + 1.05 + sa * baseR * tilt;
+      const ringY = ctx.py + Math.max(1.05, 0.3 + baseR * tilt + acrossR) + sa * baseR * tilt;
       for (let j = 0; j < ptsPerLink; j++) {
         const b = (j / ptsPerLink) * TAU;
         const along = alongR * Math.cos(b);
@@ -1200,7 +1202,7 @@ const SHAPES = {
       const back = -(0.42 + Math.abs(lx) * (0.28 + flap * 0.45));
       const wx = ctx.px + basis.rx * lx + basis.fx * back;
       const wz = ctx.pz + basis.rz * lx + basis.fz * back;
-      const wy = ctx.py + 1.38 + ly * 0.85;
+      const wy = ctx.py + Math.max(1.38, 0.45 + scale * 2.55) + ly * 0.85;
       emitCrisp(ctx, wx, wy, wz, {
         size: 0.18,
         life: 0.5,
@@ -1289,7 +1291,7 @@ const SHAPES = {
   /** 35. Sphère armillaire (3 anneaux méridiens inclinés + planètes en orbite). */
   armillarySphere(ctx) {
     const r = 1.38 * ctx.s;
-    const cy = ctx.py + 1.28 + 0.14 * ctx.s;
+    const cy = ctx.py + Math.max(1.28, 0.35 + r * 0.96);
     const rings = [
       { yaw: ctx.t * 0.7, pitch: 0.45, scale: 1.0, grad: ctx.gradient, tex: ctx.aura.particle },
       { yaw: -ctx.t * 0.55 + 1.05, pitch: -0.95, scale: 0.86, grad: ctx.altGradient, tex: ctx.aura.accentParticle },
@@ -1379,149 +1381,217 @@ export const REGISTERED_SHAPES = Object.freeze(Object.keys(SHAPES));
 // COUCHES SUPPLÉMENTAIRES AUTOMATIQUES SELON LA RARETÉ (Legendary -> Sovereign)
 // =========================================================================
 
-/** Ajoute des ornements géométriques grandioses par-dessus la forme de base
- *  pour que chaque palier rare soit instantanément spectaculaire et plus vaste. */
+/** Ajoute des ornements géométriques monumentaux par-dessus la forme de base
+ *  pour que chaque palier rare (dès Rare, jusqu'à Sovereign) impose une vraie
+ *  présence visuelle en largeur ET en hauteur dans tout le lobby. */
 function renderTierEmbellishments(ctx) {
   const chance = ctx.aura.chance;
-  if (chance < 1_000) return;
+  if (chance < 50) return;
 
   const s = ctx.s;
   const f = ctx.frame;
 
-  // Legendary+ (1/1k) : grand anneau extérieur en contre-rotation
-  if (chance >= 1_000 && chance < 25_000) {
-    const outerR = 1.68 * s;
-    emitFlatRing(ctx, outerR, 0.08, scaledCount(18, ctx.density, 10), -ctx.t * 0.55, {
+  // Rare & Epic (1/50 - 1/999) : anneau extérieur net + éclats montants (Epic)
+  if (chance < 1_000) {
+    const outerR = (chance >= 200 ? 1.62 : 1.45) * s;
+    emitFlatRing(ctx, outerR, 0.09, scaledCount(14, ctx.density, 8), -ctx.t * 0.5, {
       stride: 3,
       phase: f,
-      size: 0.15,
+      size: 0.16,
       life: 0.54,
       texture: ctx.aura.accentParticle,
       gradient: ctx.altGradient,
     });
+    if (chance >= 200) {
+      const a = (f % 4) * (TAU / 4) - ctx.t * 0.5;
+      emitPoint(ctx, ctx.px + Math.cos(a) * outerR, ctx.py + 0.2, ctx.pz + Math.sin(a) * outerR, {
+        size: 0.22,
+        life: 0.6,
+        speed: 1.25,
+        dir1: [0, 1, 0],
+        dir2: [0, 1.5, 0],
+        texture: ctx.aura.accentParticle,
+      });
+    }
+    return;
   }
 
-  // Mythic+ (1/5k) : sceau étoilé au sol (pentagramme discret pour Mythic/Exotic)
-  if (chance >= 5_000 && chance < 100_000) {
-    emitStarSeal(ctx, 1.62 * s, 5, 2, 0.09, ctx.t * 0.35, 3, {
-      edgeStride: 3,
-      edgePhase: f,
-      size: 0.14,
+  // Legendary - Mythic (1/1k - 1/24.9k) : large anneau extérieur + jets ascendants
+  if (chance >= 1_000 && chance < 25_000) {
+    const outerR = 1.82 * s;
+    emitFlatRing(ctx, outerR, 0.09, scaledCount(20, ctx.density, 10), -ctx.t * 0.55, {
+      stride: 3,
+      phase: f,
+      size: 0.18,
       life: 0.58,
       texture: ctx.aura.accentParticle,
-      gradient: ctx.accentGradient,
+      gradient: ctx.altGradient,
+    });
+    const sparkA = (f % 4) * (TAU / 4) - ctx.t * 0.55;
+    emitPoint(ctx, ctx.px + Math.cos(sparkA) * outerR, ctx.py + 0.2, ctx.pz + Math.sin(sparkA) * outerR, {
+      size: 0.24,
+      life: 0.68,
+      speed: 1.6,
+      dir1: [0, 1.1, 0],
+      dir2: [0, 1.8, 0],
+      texture: ctx.aura.accentParticle,
     });
   }
 
-  // Exotic+ (1/25k) : anneau tressé double brin (`twisted-ring`) autour du joueur
+  // Mythic - Exotic (1/5k - 1/99.9k) : grand pentagramme {5/2} au sol + halo surélevé
+  if (chance >= 5_000 && chance < 100_000) {
+    emitStarSeal(ctx, 1.86 * s, 5, 2, 0.1, ctx.t * 0.35, 3, {
+      edgeStride: 3,
+      edgePhase: f,
+      size: 0.17,
+      life: 0.62,
+      texture: ctx.aura.accentParticle,
+      gradient: ctx.accentGradient,
+    });
+    emitFlatRing(ctx, 0.92 * s, 2.55 + 0.38 * s, 12, ctx.t * 0.95, {
+      stride: 3,
+      phase: f,
+      size: 0.17,
+      life: 0.56,
+      texture: ctx.aura.particle,
+      gradient: ctx.altGradient,
+    });
+  }
+
+  // Exotic+ (1/25k) : large anneau tressé double brin (`twisted-ring`) + vague verticale ample
   if (chance >= 25_000) {
-    const braidR = 1.72 * s;
-    emitTwistedRing(ctx, braidR, 0.18 * Math.min(2.2, s), 6, 0.18, scaledCount(24, ctx.density, 12), -ctx.t * 0.62, {
+    const braidR = 1.94 * s;
+    const braidAmp = Math.min(0.72, 0.16 * s);
+    emitTwistedRing(ctx, braidR, braidAmp, 6, 0.2 + braidAmp, scaledCount(24, ctx.density, 12), -ctx.t * 0.6, {
       stride: 4,
       phase: f,
       strand: f % 2,
-      size: 0.16,
-      life: 0.58,
+      size: 0.19,
+      life: 0.64,
       texture: ctx.aura.accentParticle,
       gradient: f % 2 === 0 ? ctx.altGradient : ctx.accentGradient,
     });
   }
 
-  // Divine+ (1/100k) : sanctuaire hexagramme élargi + couronne supérieure flottante
+  // Divine+ (1/100k) : couronne royale haute + 4 piliers verticaux (et hexagramme pour Divine)
   if (chance >= 100_000) {
-    const crownY = 2.68 + 0.18 * s + Math.sin(ctx.t * 1.9) * 0.1;
-    emitFlatRing(ctx, 0.88 * Math.min(2.3, s * 0.72), crownY, scaledCount(12, ctx.density, 6), ctx.t * 1.15, {
+    const crownY = 3.2 + 0.58 * s + Math.sin(ctx.t * 1.9) * 0.16;
+    emitFlatRing(ctx, 0.88 * s, crownY, scaledCount(12, ctx.density, 6), ctx.t * 1.1, {
       stride: 2,
       phase: f,
-      size: 0.16,
-      life: 0.48,
+      size: 0.19,
+      life: 0.56,
       texture: ctx.aura.accentParticle,
       gradient: ctx.altGradient,
     });
     if (chance < 500_000) {
-      emitStarSeal(ctx, 1.82 * s, 6, 2, 0.08, ctx.t * 0.28, 3, {
+      const hexR = 2.08 * s;
+      emitStarSeal(ctx, hexR, 6, 2, 0.09, ctx.t * 0.28, 3, {
         edgeStride: 3,
         edgePhase: f,
-        size: 0.15,
-        life: 0.58,
+        size: 0.18,
+        life: 0.64,
         gradient: ctx.accentGradient,
       });
-    }
-  }
-
-  // Celestial+ (1/500k) : heptagramme royal {7/3} + 3 lunes orbitales hautes
-  if (chance >= 500_000) {
-    const sealR = 1.9 * s;
-    emitStarSeal(ctx, sealR, 7, 3, 0.08, -ctx.t * 0.26, 3, {
-      edgeStride: 4,
-      edgePhase: f,
-      size: 0.15,
-      life: 0.62,
-      texture: ctx.aura.particle,
-      gradient: ctx.accentGradient,
-    });
-    const moonIdx = f % 3;
-    const ma = ctx.t * 1.25 + (moonIdx * TAU) / 3;
-    const mr = 1.45 * s;
-    emitPoint(
-      ctx,
-      ctx.px + Math.cos(ma) * mr,
-      ctx.py + 2.15 + Math.sin(ctx.t * 2 + moonIdx) * 0.28,
-      ctx.pz + Math.sin(ma) * mr,
-      { size: 0.28, life: 0.44, speed: 0.08, texture: ctx.aura.accentParticle, gradient: ctx.altGradient },
-    );
-  }
-
-  // Transcendent+ (1/2.5M) : arcs méridiens verticaux monumentaux (`auraNet`)
-  if (chance >= 2_500_000) {
-    const domeR = 1.62 * s;
-    const domeH = 2.4 + 0.55 * s;
-    const meridianA = ((f % 4) / 4) * Math.PI + ctx.t * 0.32;
-    const cm = Math.cos(meridianA);
-    const sm = Math.sin(meridianA);
-    for (let k = 1; k <= 5; k++) {
-      const th = (k / 6) * Math.PI;
-      const rr = Math.cos(th) * domeR;
-      const yy = 0.18 + Math.sin(th) * domeH;
-      emitCrisp(ctx, ctx.px + cm * rr, ctx.py + yy, ctx.pz + sm * rr, {
-        size: 0.17,
-        life: 0.62,
-        texture: k === 3 ? ctx.aura.accentParticle : ctx.aura.particle,
+      // 1 pilier vertical montant sur 4 par sous-frame
+      const pa = ((f % 4) / 4) * TAU + ctx.t * 0.28;
+      const px = ctx.px + Math.cos(pa) * hexR;
+      const pz = ctx.pz + Math.sin(pa) * hexR;
+      emitSegment(ctx, [px, ctx.py + 0.15, pz], [px, ctx.py + 3.8 + 0.72 * s, pz], 4, {
+        includeEnd: true,
+        size: 0.21,
+        life: 0.66,
+        driftY: 0.1,
+        texture: ctx.aura.accentParticle,
         gradient: ctx.altGradient,
       });
     }
   }
 
-  // Sovereign (1/20M - 1/100M) : Grand Sanctuaire Cosmique (périmètre gradué + 6 monolithes + double couronne)
-  if (chance >= 20_000_000) {
-    const grandR = 2.08 * s;
-    emitFlatRing(ctx, grandR, 0.07, scaledCount(24, ctx.density, 12), ctx.t * 0.22, {
-      stride: 4,
-      phase: f,
-      size: 0.19,
-      life: 0.64,
+  // Celestial+ (1/500k) : heptagramme royal colossal {7/3} + lunes orbitales géantes
+  if (chance >= 500_000) {
+    const sealR = 2.2 * s;
+    emitStarSeal(ctx, sealR, 7, 3, 0.09, -ctx.t * 0.26, 3, {
+      edgeStride: 4,
+      edgePhase: f,
+      size: 0.18,
+      life: 0.68,
+      texture: ctx.aura.particle,
+      gradient: ctx.accentGradient,
+    });
+    const moonIdx = f % 3;
+    const ma = ctx.t * 1.2 + (moonIdx * TAU) / 3;
+    const mr = 1.65 * s;
+    emitPoint(
+      ctx,
+      ctx.px + Math.cos(ma) * mr,
+      ctx.py + 2.8 + 0.55 * s + Math.sin(ctx.t * 2 + moonIdx) * 0.5,
+      ctx.pz + Math.sin(ma) * mr,
+      { size: 0.36, life: 0.56, speed: 0.12, texture: ctx.aura.accentParticle, gradient: ctx.altGradient },
+    );
+  }
+
+  // Transcendent+ (1/2.5M) : dôme cathédrale d'arcs méridiens verticaux (`auraNet`)
+  if (chance >= 2_500_000) {
+    const domeR = 1.95 * s;
+    const domeH = 3.8 + 1.15 * s;
+    const meridianA = ((f % 4) / 4) * Math.PI + ctx.t * 0.3;
+    const cm = Math.cos(meridianA);
+    const sm = Math.sin(meridianA);
+    for (let k = 1; k <= 5; k++) {
+      const th = (k / 6) * Math.PI;
+      const rr = Math.cos(th) * domeR;
+      const yy = 0.2 + Math.sin(th) * domeH;
+      emitCrisp(ctx, ctx.px + cm * rr, ctx.py + yy, ctx.pz + sm * rr, {
+        size: 0.21,
+        life: 0.68,
+        texture: k === 3 ? ctx.aura.accentParticle : ctx.aura.particle,
+        gradient: ctx.altGradient,
+      });
+    }
+    // Faisceau céleste central montant droit vers le ciel
+    emitPoint(ctx, ctx.px, ctx.py + 0.6, ctx.pz, {
+      size: 0.34,
+      life: 1.05,
+      speed: 3.4,
+      dir1: [-0.04, 2.2, -0.04],
+      dir2: [0.04, 3.2, 0.04],
+      gravity: [0, 0.8, 0],
       texture: ctx.aura.accentParticle,
       gradient: ctx.gradient,
     });
-    // 1 pilier de lumière montant rotatif par sous-frame (6 piliers en continu)
+  }
+
+  // Sovereign (1/20M - 1/100M) : Sanctuaire Cosmique Colossal (~30 blocs de large, ~16.7 blocs de haut !)
+  if (chance >= 20_000_000) {
+    const grandR = 2.45 * s;
+    emitFlatRing(ctx, grandR, 0.08, scaledCount(24, ctx.density, 12), ctx.t * 0.2, {
+      stride: 4,
+      phase: f,
+      size: 0.22,
+      life: 0.72,
+      texture: ctx.aura.accentParticle,
+      gradient: ctx.gradient,
+    });
+    // 6 monolithes de lumière perçant le ciel (1 tracé complet par sous-frame)
     const pillarIdx = f % 6;
-    const pa = (pillarIdx / 6) * TAU + ctx.t * 0.22;
+    const pa = (pillarIdx / 6) * TAU + ctx.t * 0.2;
     const px = ctx.px + Math.cos(pa) * grandR;
     const pz = ctx.pz + Math.sin(pa) * grandR;
-    emitSegment(ctx, [px, ctx.py + 0.1, pz], [px, ctx.py + 3.2 + 0.45 * s, pz], 4, {
+    emitSegment(ctx, [px, ctx.py + 0.12, pz], [px, ctx.py + 6.8 + 1.6 * s, pz], 5, {
       includeEnd: true,
-      size: 0.2,
-      life: 0.65,
-      driftY: 0.09,
+      size: 0.24,
+      life: 0.78,
+      driftY: 0.16,
       texture: ctx.aura.accentParticle,
       gradient: pillarIdx % 2 === 0 ? ctx.altGradient : ctx.accentGradient,
     });
-    // Seconde couronne royale en contre-rotation au-dessus
-    emitFlatRing(ctx, 1.38 * Math.min(2.4, s * 0.72), 3.15 + 0.25 * s, 12, -ctx.t * 0.9, {
+    // Seconde couronne royale immense en altitude
+    emitFlatRing(ctx, 1.38 * s, 6.2 + 1.05 * s, 12, -ctx.t * 0.85, {
       stride: 3,
       phase: f,
-      size: 0.19,
-      life: 0.56,
+      size: 0.22,
+      life: 0.64,
       texture: ctx.aura.particle,
       gradient: ctx.accentGradient,
     });
@@ -1541,8 +1611,11 @@ export function renderAuraFrame(playerId, aura, timeSec, onlineCount = 1) {
   if (!Array.isArray(pos) || pos.length < 3) return;
 
   const s = getAuraScale(aura);
-  // Taille individuelle des particules légèrement agrandie sur les auras géantes
-  const sizeScale = 0.85 + (s - AURA_FX_CONFIG.minRarityScale) * 0.28;
+  // Particules nettement plus épaisses et persistantes sur les auras géantes pour
+  // garder des tracés pleins, lumineux et ultra-imposants de loin.
+  const excess = Math.max(0, s - AURA_FX_CONFIG.minRarityScale);
+  const sizeScale = Math.min(4.2, 0.82 + Math.pow(excess, 1.08) * 0.56);
+  const lifeScale = 1.0 + Math.min(0.65, Math.max(0, s - 1.2) * 0.14);
   const density = onlineCount > AURA_FX_CONFIG.crowdedLobbyThreshold
     ? Math.max(0.5, AURA_FX_CONFIG.crowdedLobbyThreshold / onlineCount)
     : 1.0;
@@ -1558,6 +1631,7 @@ export function renderAuraFrame(playerId, aura, timeSec, onlineCount = 1) {
     pz: pos[2],
     s,
     sizeScale,
+    lifeScale,
     t: timeSec,
     frame,
     density,
@@ -1667,11 +1741,11 @@ export function syncPlayerAuraMeshes(playerId, aura, meshEnabled) {
   const s = getAuraScale(aura);
   const hDist = hideDistFor(aura.chance);
 
-  // 1. Bloc / cristal rotatif au-dessus de la tête pour Epic+ (grandit avec la rareté)
+  // 1. Bloc / relique rotative au-dessus de la tête pour Epic+ (devient massif sur Sovereign)
   if (tier.ornament && hasApi("updateEntityNodeMeshAttachment")) {
     try {
-      const size = Math.round(Math.min(0.46, 0.2 + (s - 0.72) * 0.095) * 100) / 100;
-      const headHeight = Math.round((0.7 + Math.max(0, s - 1.0) * 0.14) * 100) / 100;
+      const size = Math.round(Math.min(0.84, 0.22 + Math.max(0, s - 1.0) * 0.12) * 100) / 100;
+      const headHeight = Math.round((0.74 + Math.max(0, s - 1.2) * 0.18) * 100) / 100;
       api.updateEntityNodeMeshAttachment(
         playerId,
         "HeadMesh",
@@ -1693,14 +1767,15 @@ export function syncPlayerAuraMeshes(playerId, aura, meshEnabled) {
 
   const createdIds = [];
 
-  // 2. Anneau `ParticleEmitter` persistant au sol pour Legendary+ (diamètre proportionnel à la rareté)
+  // 2. Anneau `ParticleEmitter` persistant au sol pour Legendary+ (jusqu'à 12.5 blocs de large !)
   if (tier.emitterRing) {
     try {
-      const diameter = Math.round(Math.min(6.0, Math.max(1.9, 1.68 * s)) * 100) / 100;
-      const emitRate = aura.chance >= 20_000_000 ? 28
-        : aura.chance >= 500_000 ? 22
-          : aura.chance >= 25_000 ? 16
-            : 12;
+      const diameter = Math.round(Math.min(12.5, Math.max(2.6, 2.02 * s)) * 100) / 100;
+      const emitRate = aura.chance >= 20_000_000 ? 44
+        : aura.chance >= 2_500_000 ? 36
+          : aura.chance >= 500_000 ? 30
+            : aura.chance >= 25_000 ? 22
+              : 16;
       const emitterId = attachFollowingRingEmitter(
         playerId,
         {
@@ -1708,27 +1783,27 @@ export function syncPlayerAuraMeshes(playerId, aura, meshEnabled) {
           emitterShape: "ring",
           width: diameter,
           depth: diameter,
-          height: 0.15,
+          height: 0.22,
           emitRate,
-          minLifeTime: 0.65,
-          maxLifeTime: 1.15,
-          minEmitPower: 0.35,
-          maxEmitPower: 0.75,
-          minSize: Math.round((0.14 + Math.max(0, s - 1.0) * 0.03) * 100) / 100,
-          maxSize: Math.round((0.24 + Math.max(0, s - 1.0) * 0.05) * 100) / 100,
-          gravity: [0, 1.4, 0],
-          dir1: [-0.25, 0.5, -0.25],
-          dir2: [0.25, 1.2, 0.25],
-          colorGradients: makeColorGradient(aura.color1, aura.color2, aura.color3, 0.82),
+          minLifeTime: 0.75,
+          maxLifeTime: 1.45,
+          minEmitPower: 0.45,
+          maxEmitPower: 1.15 + Math.min(0.9, (s - 1.5) * 0.18),
+          minSize: Math.round(Math.min(0.5, 0.16 + Math.max(0, s - 1.0) * 0.065) * 100) / 100,
+          maxSize: Math.round(Math.min(0.84, 0.28 + Math.max(0, s - 1.0) * 0.11) * 100) / 100,
+          gravity: [0, 1.85, 0],
+          dir1: [-0.25, 0.65, -0.25],
+          dir2: [0.25, 1.5, 0.25],
+          colorGradients: makeColorGradient(aura.color1, aura.color2, aura.color3, 0.88),
           velocityGradients: [
             { timeFraction: 0, factor: 1, factor2: 1 },
-            { timeFraction: 1, factor: 0.3, factor2: 0.5 },
+            { timeFraction: 1, factor: 0.35, factor2: 0.55 },
           ],
           blendMode: aura.blend,
           hideDist: hDist,
           followTargetMeshOffset: true,
         },
-        0.15,
+        0.18,
       );
       if (emitterId !== null) createdIds.push(emitterId);
     } catch (error) {
@@ -1739,9 +1814,9 @@ export function syncPlayerAuraMeshes(playerId, aura, meshEnabled) {
   // 3. Second anneau `ParticleEmitter` céleste surélevé pour Divine+ (`>= 1/100,000`)
   if (aura.chance >= 100_000) {
     try {
-      const crownDiameter = Math.round(Math.min(3.5, 0.96 * s) * 100) / 100;
-      const crownRate = aura.chance >= 20_000_000 ? 20 : aura.chance >= 2_500_000 ? 16 : 12;
-      const crownOffsetY = Math.round((2.55 + Math.min(0.65, (s - 1.8) * 0.28)) * 100) / 100;
+      const crownDiameter = Math.round(Math.min(7.4, 1.18 * s) * 100) / 100;
+      const crownRate = aura.chance >= 20_000_000 ? 30 : aura.chance >= 2_500_000 ? 24 : 18;
+      const crownOffsetY = Math.round((3.4 + Math.min(2.2, Math.max(0, s - 3.5) * 0.72)) * 100) / 100;
       const crownId = attachFollowingRingEmitter(
         playerId,
         {
@@ -1749,18 +1824,18 @@ export function syncPlayerAuraMeshes(playerId, aura, meshEnabled) {
           emitterShape: "ring",
           width: crownDiameter,
           depth: crownDiameter,
-          height: 0.1,
+          height: 0.16,
           emitRate: crownRate,
-          minLifeTime: 0.48,
-          maxLifeTime: 0.85,
-          minEmitPower: 0.14,
-          maxEmitPower: 0.38,
-          minSize: 0.14,
-          maxSize: 0.26,
-          gravity: [0, 0.28, 0],
-          dir1: [-0.12, 0.2, -0.12],
-          dir2: [0.12, 0.6, 0.12],
-          colorGradients: makeColorGradient(aura.color2, aura.color3, aura.color1, 0.86),
+          minLifeTime: 0.58,
+          maxLifeTime: 1.05,
+          minEmitPower: 0.2,
+          maxEmitPower: 0.55,
+          minSize: Math.round(Math.min(0.42, 0.2 + Math.max(0, s - 3.0) * 0.06) * 100) / 100,
+          maxSize: Math.round(Math.min(0.68, 0.34 + Math.max(0, s - 3.0) * 0.1) * 100) / 100,
+          gravity: [0, 0.45, 0],
+          dir1: [-0.15, 0.3, -0.15],
+          dir2: [0.15, 0.85, 0.15],
+          colorGradients: makeColorGradient(aura.color2, aura.color3, aura.color1, 0.9),
           velocityGradients: [
             { timeFraction: 0, factor: 1, factor2: 1 },
             { timeFraction: 1, factor: 0.25, factor2: 0.45 },
@@ -1774,6 +1849,47 @@ export function syncPlayerAuraMeshes(playerId, aura, meshEnabled) {
       if (crownId !== null) createdIds.push(crownId);
     } catch (error) {
       reportError("createCrownEmitter:" + aura.name, error);
+    }
+  }
+
+  // 4. Troisième anneau `ParticleEmitter` zénithal en altitude pour Transcendent+ (`>= 1/2.5M`)
+  if (aura.chance >= 2_500_000) {
+    try {
+      const zenithDiameter = Math.round(Math.min(5.2, 0.82 * s) * 100) / 100;
+      const zenithRate = aura.chance >= 20_000_000 ? 24 : 18;
+      const zenithOffsetY = Math.round((6.6 + Math.max(0, s - 5.0) * 1.8) * 100) / 100;
+      const zenithId = attachFollowingRingEmitter(
+        playerId,
+        {
+          texture: aura.accentParticle || aura.particle,
+          emitterShape: "ring",
+          width: zenithDiameter,
+          depth: zenithDiameter,
+          height: 0.14,
+          emitRate: zenithRate,
+          minLifeTime: 0.6,
+          maxLifeTime: 1.15,
+          minEmitPower: 0.25,
+          maxEmitPower: 0.7,
+          minSize: 0.28,
+          maxSize: 0.56,
+          gravity: [0, 0.7, 0],
+          dir1: [-0.12, 0.4, -0.12],
+          dir2: [0.12, 1.1, 0.12],
+          colorGradients: makeColorGradient(aura.color3, aura.color1, aura.color2, 0.92),
+          velocityGradients: [
+            { timeFraction: 0, factor: 1, factor2: 1 },
+            { timeFraction: 1, factor: 0.3, factor2: 0.5 },
+          ],
+          blendMode: aura.blend,
+          hideDist: hDist,
+          followTargetMeshOffset: true,
+        },
+        zenithOffsetY,
+      );
+      if (zenithId !== null) createdIds.push(zenithId);
+    } catch (error) {
+      reportError("createZenithEmitter:" + aura.name, error);
     }
   }
 
@@ -1827,7 +1943,8 @@ export function playRollCelebration(playerId, aura) {
     py: y,
     pz: z,
     s,
-    sizeScale: 0.95 + (s - AURA_FX_CONFIG.minRarityScale) * 0.24,
+    sizeScale: Math.min(3.8, 0.95 + Math.max(0, s - AURA_FX_CONFIG.minRarityScale) * 0.45),
+    lifeScale: 1.0,
     t: 0,
     frame: 0,
     density: 1,
@@ -1857,29 +1974,33 @@ export function playRollCelebration(playerId, aura) {
 
     // Sceau hexagramme net au sol dès Mythic+ (`>= 1/5,000`)
     if (aura.chance >= 5_000) {
-      const r = 1.65 * s;
-      emitFlatRing(ctx, r, 0.16, 18, 0, { size: 0.25, life: 1.05, driftY: 0.1, texture: aura.accentParticle });
-      emitStarSeal(ctx, r * 0.94, 6, 2, 0.18, 0, 3, {
-        size: 0.21,
-        life: 1.05,
+      const r = 1.95 * s;
+      emitFlatRing(ctx, r, 0.18, 20, 0, { size: 0.28, life: 1.35, driftY: 0.12, texture: aura.accentParticle });
+      emitStarSeal(ctx, r * 0.94, 6, 2, 0.2, 0, 3, {
+        size: 0.24,
+        life: 1.35,
         texture: aura.accentParticle,
         gradient: ctx.altGradient,
       });
     }
 
-    // Colonne de lumière hélicoïdale dès Divine+ (`>= 1/100,000`)
+    // Colonne de lumière hélicoïdale géante dès Divine+ (`>= 1/100,000`)
     if (aura.chance >= 100_000) {
-      for (let i = 0; i < 14; i++) {
-        const f = i / 13;
-        const a = f * TAU * 2.5;
-        const rr = (0.45 + (1 - f) * 0.95) * s * 0.72;
-        emitCrisp(ctx, x + Math.cos(a) * rr, y + 0.2 + f * 5.2, z + Math.sin(a) * rr, {
-          size: 0.28,
-          life: 1.25,
-          driftY: 0.24,
-          texture: i % 2 === 0 ? aura.particle : aura.accentParticle,
-          gradient: ctx.altGradient,
-        });
+      const colH = aura.chance >= 2_500_000 ? 11.0 : 8.0;
+      const strands = aura.chance >= 2_500_000 ? 2 : 1;
+      for (let st = 0; st < strands; st++) {
+        for (let i = 0; i < 14; i++) {
+          const f = i / 13;
+          const a = f * TAU * 2.5 + st * Math.PI;
+          const rr = (0.5 + (1 - f) * 0.95) * s * 0.65;
+          emitCrisp(ctx, x + Math.cos(a) * rr, y + 0.25 + f * colH, z + Math.sin(a) * rr, {
+            size: 0.3,
+            life: 1.55,
+            driftY: 0.28,
+            texture: (i + st) % 2 === 0 ? aura.particle : aura.accentParticle,
+            gradient: st === 0 ? ctx.altGradient : ctx.accentGradient,
+          });
+        }
       }
     }
   } catch (error) {
