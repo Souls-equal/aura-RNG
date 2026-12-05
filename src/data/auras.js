@@ -43,19 +43,37 @@ export const SHAPE_NAMES = [
   "cosmicGalaxy",
   "divineCross",
   "infinityLemniscate",
+  // 14 formes géométriques avancées (inspirées de Bloxd-Particle-studio)
+  "hexagramSeal",
+  "spirographMandala",
+  "torusKnot",
+  "tesseractCage",
+  "swordRing",
+  "lotusShield",
+  "clockworkSeal",
+  "seraphimWings",
+  "chainRing",
+  "butterflyAura",
+  "sunEclipseSeal",
+  "yinYangSeal",
+  "armillarySphere",
+  "snowCrystal",
 ];
 
+/** Calcule automatiquement l'échelle 3D d'une aura selon sa rareté (`1/chance`).
+ *  Courbe strictement croissante de ~0.72x (`1/2`) jusqu'à 3.35x (`1/100M`). */
+export function getAuraScaleForChance(chance) {
+  const safe = Math.max(2, Number(chance) || 2);
+  const logMin = Math.log10(2);
+  const logMax = Math.log10(100_000_000);
+  const u = Math.max(0, Math.min(1, (Math.log10(safe) - logMin) / (logMax - logMin)));
+  // Progression légèrement accélérée sur les plus hauts paliers pour un vrai effet grandiose
+  const curved = Math.pow(u, 1.18);
+  return Math.round((0.72 + curved * (3.35 - 0.72)) * 100) / 100;
+}
+
 function intensityForChance(chance) {
-  if (chance >= 20_000_000) return 2.1;
-  if (chance >= 2_500_000) return 1.95;
-  if (chance >= 500_000) return 1.8;
-  if (chance >= 100_000) return 1.65;
-  if (chance >= 25_000) return 1.5;
-  if (chance >= 5_000) return 1.38;
-  if (chance >= 1_000) return 1.26;
-  if (chance >= 200) return 1.15;
-  if (chance >= 50) return 1.05;
-  return 0.92;
+  return getAuraScaleForChance(chance);
 }
 
 function makeAura(
@@ -73,6 +91,7 @@ function makeAura(
   valueOverride = null,
 ) {
   const tier = getTierForChance(chance);
+  const scale = getAuraScaleForChance(chance);
   return {
     name,
     chance,
@@ -87,6 +106,7 @@ function makeAura(
     blend,
     tier: tier.id,
     tierLabel: tier.label,
+    scale,
     intensity: intensityForChance(chance),
     valueOverride,
   };
@@ -148,7 +168,7 @@ export const AURAS = [
   makeAura("Tide", 50, "Blue Concrete", "shockwavePulse", "bubble", "glint", [56, 162, 248], [125, 211, 252], [37, 99, 235], "#7DD3FC", 2),
   makeAura("Void", 55, "Obsidian", "blackHole", "soul_0", "square_particle", [76, 44, 138], [139, 92, 246], [34, 24, 68], "#C4B5FD", 1),
   makeAura("Plasma", 60, "Pink Baked Clay", "doubleHelix", "critical_hit", "glint", [255, 108, 248], [255, 186, 255], [192, 72, 255], "#F5D0FE", 2),
-  makeAura("Glacier", 64, "Ice Bricks", "crystalCage", "glint", "bubble", [132, 222, 255], [216, 246, 255], [82, 180, 244], "#BAE6FD", 2),
+  makeAura("Glacier", 64, "Ice Bricks", "snowCrystal", "glint", "bubble", [132, 222, 255], [216, 246, 255], [82, 180, 244], "#BAE6FD", 2),
   makeAura("Comet", 69, "White Baked Clay", "risingOrbit", "glint", "critical_hit", [212, 238, 255], [255, 255, 255], [147, 197, 253], "#F0F9FF", 2),
   makeAura("Venom", 74, "Lime Concrete", "doubleHelix", "bubble", "effect_5", [112, 244, 66], [190, 255, 128], [52, 192, 34], "#BEF264", 2),
   makeAura("Storm", 80, "Blue Baked Clay", "lightningStorm", "critical_hit", "bubble", [92, 148, 255], [176, 214, 255], [255, 248, 138], "#93C5FD", 2),
@@ -160,7 +180,7 @@ export const AURAS = [
   makeAura("Volt", 120, "Voltite Ore", "lightningStorm", "critical_hit", "square_particle", [98, 232, 255], [255, 246, 128], [56, 189, 248], "#67E8F9", 2),
   makeAura("Mirage", 130, "Smooth Red Sandstone", "doubleHelix", "drift", "glint", [252, 176, 108], [255, 226, 168], [196, 148, 255], "#FED7AA", 2),
   makeAura("Quartz", 140, "Chiseled Block of Quartz", "crystalCage", "glint", "square_particle", [244, 240, 248], [255, 255, 255], [218, 210, 232], "#F8FAFC", 2),
-  makeAura("Quantum", 150, "Purple Baked Clay", "orbitalSpheres", "square_particle", "glint", [156, 118, 255], [212, 182, 255], [96, 212, 255], "#C4B5FD", 2),
+  makeAura("Quantum", 150, "Purple Baked Clay", "torusKnot", "square_particle", "glint", [156, 118, 255], [212, 182, 255], [96, 212, 255], "#C4B5FD", 2),
   makeAura("Cyclone", 160, "Light Blue Concrete", "vortex", "drift", "bubble", [122, 208, 255], [202, 238, 255], [86, 170, 244], "#7DD3FC", 2),
   makeAura("Emerald", 175, "Block of Emerald", "crystalCage", "glint", "square_particle", [52, 232, 142], [146, 255, 196], [16, 185, 129], "#6EE7B7", 2),
   makeAura("Sapphire", 185, "Block of Lapis Lazuli", "haloCrown", "glint", "bubble", [68, 128, 255], [142, 192, 255], [96, 165, 250], "#93C5FD", 2),
@@ -177,17 +197,17 @@ export const AURAS = [
   makeAura("Cosmic", 350, "Block of Moonstone", "cosmicGalaxy", "square_particle", "glint", [112, 168, 255], [196, 224, 255], [176, 132, 255], "#93C5FD", 2),
   makeAura("Lunaris", 390, "Lunite Ore", "haloCrown", "glint", "bubble", [168, 212, 255], [228, 242, 255], [134, 156, 255], "#BFDBFE", 2),
   makeAura("Tempest", 430, "Patterned Cyan Glass", "lightningStorm", "critical_hit", "drift", [78, 214, 255], [218, 248, 255], [134, 168, 255], "#67E8F9", 2),
-  makeAura("Valkyrie", 460, "Golden Decoration", "angelWings", "glint", "critical_hit", [255, 232, 132], [255, 252, 224], [244, 192, 72], "#FEF08A", 0),
-  makeAura("Eclipse", 500, "Black Baked Clay", "runeCircle", "soul_0", "glint", [152, 92, 244], [255, 184, 92], [54, 34, 98], "#C084FC", 2),
+  makeAura("Valkyrie", 460, "Golden Decoration", "swordRing", "glint", "critical_hit", [255, 232, 132], [255, 252, 224], [244, 192, 72], "#FEF08A", 0),
+  makeAura("Eclipse", 500, "Black Baked Clay", "yinYangSeal", "soul_0", "glint", [152, 92, 244], [255, 184, 92], [54, 34, 98], "#C084FC", 2),
   makeAura("Uranium", 550, "Uranium Ore", "orbitalSpheres", "effect_5", "glint", [112, 255, 92], [202, 255, 168], [46, 212, 62], "#86EFAC", 0),
   makeAura("Sonic", 600, "Patterned Blue Glass", "shockwavePulse", "arrow", "glint", [92, 192, 255], [202, 238, 255], [148, 128, 255], "#7DD3FC", 2),
   makeAura("Meteor", 666, "Dark Red Stone", "flamePillar", "critical_hit", "square_particle", [255, 92, 42], [255, 184, 78], [212, 42, 32], "#FB923C", 2),
   makeAura("Arcane", 710, "Patterned Purple Glass", "runeCircle", "glint", "soul_0", [176, 118, 255], [112, 228, 255], [236, 192, 255], "#D8B4FE", 2),
   makeAura("Lucky", 777, "Gold Ore", "starburst", "glint", "critical_hit", [255, 215, 0], [255, 244, 128], [134, 239, 172], "#FDE047", 0),
-  makeAura("Blizzard", 820, "Packed Snow", "rainCanopy", "glint", "drift", [186, 236, 255], [255, 255, 255], [128, 198, 248], "#E0F2FE", 2),
+  makeAura("Blizzard", 820, "Packed Snow", "snowCrystal", "glint", "drift", [186, 236, 255], [255, 255, 255], [128, 198, 248], "#E0F2FE", 2),
   makeAura("Wraith", 850, "Smoke Block", "demonWings", "soul_0", "drift", [122, 168, 212], [186, 222, 252], [72, 92, 134], "#CBD5E1", 1),
   makeAura("Starlight", 888, "Emerald Ore", "haloCrown", "glint", "effect_5", [255, 242, 178], [255, 255, 232], [186, 242, 255], "#FEF3C7", 0),
-  makeAura("Lotus", 930, "Patterned Pink Glass", "petalSwirl", "heart", "glint", [255, 168, 224], [255, 224, 246], [192, 168, 255], "#FBCFE8", 2),
+  makeAura("Lotus", 930, "Patterned Pink Glass", "lotusShield", "heart", "glint", [255, 168, 224], [255, 224, 246], [192, 168, 255], "#FBCFE8", 2),
   makeAura("Seraph", 960, "Patterned White Glass", "angelWings", "glint", "drift", [244, 248, 255], [255, 242, 192], [196, 232, 255], "#F8FAFC", 0),
   makeAura("Ender", 999, "Yellowstone", "orbitalSpheres", "soul_0", "glint", [216, 162, 255], [244, 236, 198], [148, 78, 232], "#E9D5FF", 2),
 
@@ -197,37 +217,37 @@ export const AURAS = [
   makeAura("Nebula", 1000, "Brown Baked Clay", "cosmicGalaxy", "glint", "soul_0", [192, 128, 255], [255, 148, 222], [112, 206, 255], "#E879F9", 0),
   makeAura("Phoenix", 1200, "Orange Concrete", "phoenixWings", "critical_hit", "glint", [255, 112, 28], [255, 204, 68], [255, 244, 168], "#FDBA74", 0),
   makeAura("Voltite", 1350, "Voltite Block", "lightningStorm", "critical_hit", "glint", [72, 232, 255], [255, 246, 142], [134, 198, 255], "#67E8F9", 0),
-  makeAura("Dimension", 1500, "Bedrock", "runeCircle", "soul_0", "square_particle", [148, 78, 255], [214, 158, 255], [88, 212, 255], "#C4B5FD", 2),
-  makeAura("Frostbite", 1750, "Light Blue Ceramic", "crystalCage", "glint", "critical_hit", [122, 226, 255], [228, 252, 255], [68, 162, 248], "#7DD3FC", 0),
+  makeAura("Dimension", 1500, "Bedrock", "tesseractCage", "soul_0", "square_particle", [148, 78, 255], [214, 158, 255], [88, 212, 255], "#C4B5FD", 2),
+  makeAura("Frostbite", 1750, "Light Blue Ceramic", "snowCrystal", "glint", "critical_hit", [122, 226, 255], [228, 252, 255], [68, 162, 248], "#7DD3FC", 0),
   makeAura("Astral", 2000, "Light Gray Baked Clay", "cosmicGalaxy", "square_particle", "glint", [206, 152, 255], [255, 214, 255], [156, 220, 255], "#E9D5FF", 0),
   makeAura("Maelstrom", 2250, "Blue Wave", "vortex", "bubble", "critical_hit", [56, 168, 255], [112, 244, 238], [198, 246, 255], "#38BDF8", 2),
   makeAura("Solstice", 2500, "Yellow Wave", "divineCross", "glint", "critical_hit", [255, 206, 72], [255, 246, 178], [255, 148, 62], "#FDE047", 0),
   makeAura("Radiant", 2750, "Glow Lamp", "starburst", "glint", "effect_5", [255, 244, 168], [255, 255, 242], [252, 211, 77], "#FEF9C3", 0),
   makeAura("Gravity", 3000, "Iron Ore", "blackHole", "generic_2", "square_particle", [134, 148, 196], [196, 208, 248], [86, 98, 148], "#CBD5E1", 2),
-  makeAura("Chromatic", 3333, "Rainbow Banner", "tripleHelix", "glint", "critical_hit", [255, 112, 168], [112, 255, 198], [122, 168, 255], "#F5D0FE", 0),
+  makeAura("Chromatic", 3333, "Rainbow Banner", "spirographMandala", "glint", "critical_hit", [255, 112, 168], [112, 255, 198], [122, 168, 255], "#F5D0FE", 0),
   makeAura("Lunite", 3600, "Block of Lunite", "orbitalSpheres", "glint", "soul_0", [148, 196, 255], [218, 238, 255], [186, 148, 255], "#BAE6FD", 0),
   makeAura("Singularity", 4000, "Coal Ore", "blackHole", "soul_0", "glint", [112, 68, 214], [198, 142, 255], [32, 18, 68], "#A5B4FC", 2),
   makeAura("Bloodmoon", 4300, "Red Wave", "runeCircle", "soul_0", "critical_hit", [244, 56, 82], [255, 128, 142], [148, 22, 46], "#FDA4AF", 2),
-  makeAura("Crystalline", 4600, "Crystal Block", "crystalCage", "glint", "bubble", [168, 246, 255], [244, 212, 255], [255, 255, 255], "#A5F3FC", 0),
+  makeAura("Crystalline", 4600, "Crystal Block", "tesseractCage", "glint", "bubble", [168, 246, 255], [244, 212, 255], [255, 255, 255], "#A5F3FC", 0),
   makeAura("Vulcan", 4850, "Orange Wave", "phoenixWings", "critical_hit", "square_particle", [255, 92, 22], [255, 178, 56], [255, 234, 138], "#FB923C", 0),
 
   // =========================================================================
   // 6. MYTHIC (1/5,000 - 1/24,999) — 14 auras
   // =========================================================================
   makeAura("Supernova", 5000, "Block of Gold", "starburst", "critical_hit", "glint", [255, 204, 98], [255, 252, 198], [255, 128, 62], "#FDE68A", 0),
-  makeAura("Archangel", 5800, "White Wave", "angelWings", "glint", "effect_5", [255, 248, 212], [255, 255, 255], [186, 234, 255], "#FEF9C3", 0),
+  makeAura("Archangel", 5800, "White Wave", "seraphimWings", "glint", "effect_5", [255, 248, 212], [255, 255, 255], [186, 234, 255], "#FEF9C3", 0),
   makeAura("Reactor", 6500, "Uranium Block", "tripleHelix", "critical_hit", "square_particle", [102, 255, 118], [204, 255, 182], [56, 232, 198], "#86EFAC", 0),
   makeAura("Fortune", 7777, "Diamond Ore", "haloCrown", "glint", "critical_hit", [255, 214, 78], [255, 246, 156], [112, 244, 178], "#FCD34D", 0),
-  makeAura("Eternity", 8888, "Darkstone", "infinityLemniscate", "square_particle", "glint", [244, 232, 172], [255, 252, 224], [198, 218, 255], "#FEF9C3", 0),
+  makeAura("Eternity", 8888, "Darkstone", "clockworkSeal", "square_particle", "glint", [244, 232, 172], [255, 252, 224], [198, 218, 255], "#FEF9C3", 0),
   makeAura("Phantom", 9999, "Gray Baked Clay", "demonWings", "soul_0", "glint", [148, 102, 224], [206, 168, 255], [88, 62, 148], "#D8B4FE", 2),
   makeAura("Divine", 10000, "Sponge", "divineCross", "glint", "critical_hit", [255, 222, 82], [255, 250, 192], [255, 255, 255], "#FDE047", 0),
   makeAura("Leviathan", 12000, "Cyan Wave", "doubleHelix", "bubble", "glint", [48, 214, 238], [134, 244, 255], [56, 138, 248], "#67E8F9", 0),
-  makeAura("Dreadlord", 14000, "Black Wave", "demonWings", "scary_face", "soul_0", [214, 56, 98], [148, 72, 232], [56, 32, 78], "#FDA4AF", 2),
+  makeAura("Dreadlord", 14000, "Black Wave", "chainRing", "scary_face", "soul_0", [214, 56, 98], [148, 72, 232], [56, 32, 78], "#FDA4AF", 2),
   makeAura("Pulsar", 16000, "Purple Wave", "shockwavePulse", "glint", "critical_hit", [168, 112, 255], [112, 242, 255], [255, 255, 255], "#C4B5FD", 0),
-  makeAura("Hyperion", 18000, "Pure Gold Ore", "lightningStorm", "glint", "critical_hit", [255, 218, 86], [255, 250, 196], [132, 222, 255], "#FDE047", 0),
+  makeAura("Hyperion", 18000, "Pure Gold Ore", "swordRing", "glint", "critical_hit", [255, 218, 86], [255, 250, 196], [132, 222, 255], "#FDE047", 0),
   makeAura("Cometheart", 20000, "Comet Ore", "orbitalSpheres", "glint", "critical_hit", [112, 224, 255], [232, 178, 255], [255, 255, 255], "#A5F3FC", 0),
-  makeAura("Sakura Bloom", 22222, "Pink Wave", "angelWings", "heart", "glint", [255, 164, 218], [255, 226, 244], [255, 246, 202], "#FBCFE8", 0),
-  makeAura("Riftwalker", 24000, "Purple Portal", "runeCircle", "soul_0", "glint", [192, 92, 255], [112, 218, 255], [244, 182, 255], "#E879F9", 0),
+  makeAura("Sakura Bloom", 22222, "Pink Wave", "butterflyAura", "heart", "glint", [255, 164, 218], [255, 226, 244], [255, 246, 202], "#FBCFE8", 0),
+  makeAura("Riftwalker", 24000, "Purple Portal", "hexagramSeal", "soul_0", "glint", [192, 92, 255], [112, 218, 255], [244, 182, 255], "#E879F9", 0),
 
   // =========================================================================
   // 7. EXOTIC (1/25,000 - 1/99,999) — 11 auras
@@ -235,58 +255,58 @@ export const AURAS = [
   makeAura("Abyssal", 25000, "Blue Neon", "blackHole", "soul_0", "bubble", [62, 134, 244], [122, 198, 255], [32, 68, 148], "#93C5FD", 2),
   makeAura("Starburst", 30000, "Yellow Neon", "starburst", "glint", "critical_hit", [255, 232, 92], [255, 255, 218], [255, 168, 68], "#FEF08A", 0),
   makeAura("Aether", 35000, "Cyan Neon", "angelWings", "glint", "drift", [112, 248, 255], [218, 255, 255], [168, 198, 255], "#67E8F9", 0),
-  makeAura("Helios", 42000, "Orange Neon", "phoenixWings", "glint", "critical_hit", [255, 156, 48], [255, 232, 118], [255, 255, 224], "#FDBA74", 0),
-  makeAura("Transcendent", 50000, "Purple Neon", "tripleHelix", "glint", "square_particle", [176, 252, 255], [238, 192, 255], [255, 255, 255], "#67E8F9", 0),
-  makeAura("Quasar", 58000, "Magenta Neon", "cosmicGalaxy", "critical_hit", "glint", [244, 96, 255], [112, 238, 255], [255, 238, 168], "#F5D0FE", 0),
-  makeAura("Nightmare", 66666, "Red Neon", "demonWings", "scary_face", "critical_hit", [255, 56, 86], [192, 48, 142], [255, 168, 178], "#FB7185", 2),
+  makeAura("Helios", 42000, "Orange Neon", "sunEclipseSeal", "glint", "critical_hit", [255, 156, 48], [255, 232, 118], [255, 255, 224], "#FDBA74", 0),
+  makeAura("Transcendent", 50000, "Purple Neon", "spirographMandala", "glint", "square_particle", [176, 252, 255], [238, 192, 255], [255, 255, 255], "#67E8F9", 0),
+  makeAura("Quasar", 58000, "Magenta Neon", "armillarySphere", "critical_hit", "glint", [244, 96, 255], [112, 238, 255], [255, 238, 168], "#F5D0FE", 0),
+  makeAura("Nightmare", 66666, "Red Neon", "chainRing", "scary_face", "critical_hit", [255, 56, 86], [192, 48, 142], [255, 168, 178], "#FB7185", 2),
   makeAura("Jackpot", 77777, "Block of Iron", "starburst", "glint", "critical_hit", [255, 224, 42], [255, 252, 168], [92, 255, 168], "#FDE047", 0),
-  makeAura("Andromeda", 84000, "Cyan Portal", "cosmicGalaxy", "glint", "soul_0", [96, 226, 255], [186, 142, 255], [255, 212, 248], "#A5F3FC", 0),
-  makeAura("Seraphim", 92000, "Pink Neon", "divineCross", "glint", "heart", [255, 178, 232], [255, 248, 214], [255, 255, 255], "#FBCFE8", 0),
+  makeAura("Andromeda", 84000, "Cyan Portal", "armillarySphere", "glint", "soul_0", [96, 226, 255], [186, 142, 255], [255, 212, 248], "#A5F3FC", 0),
+  makeAura("Seraphim", 92000, "Pink Neon", "seraphimWings", "glint", "heart", [255, 178, 232], [255, 248, 214], [255, 255, 255], "#FBCFE8", 0),
   makeAura("Overdrive", 96000, "Green Neon", "lightningStorm", "critical_hit", "square_particle", [86, 255, 142], [186, 255, 222], [112, 238, 255], "#86EFAC", 0),
 
   // =========================================================================
   // 8. DIVINE (1/100,000 - 1/499,999) — 10 auras
   // =========================================================================
-  makeAura("Eternal", 100000, "Gray Neon", "infinityLemniscate", "critical_hit", "glint", [244, 164, 96], [255, 224, 168], [214, 128, 82], "#FED7AA", 0),
-  makeAura("Sanctuary", 125000, "Beacon", "divineCross", "glint", "bubble", [255, 242, 168], [168, 248, 255], [255, 255, 255], "#FEF9C3", 0),
-  makeAura("Isotope", 150000, "Uranium Glass", "orbitalSpheres", "glint", "effect_5", [128, 255, 142], [122, 248, 255], [238, 255, 186], "#BBF7D0", 0),
-  makeAura("Solar Crown", 180000, "Yellow Portal", "haloCrown", "glint", "critical_hit", [255, 214, 56], [255, 248, 178], [255, 158, 62], "#FDE047", 0),
-  makeAura("Starforge", 210000, "Starframe", "runeCircle", "critical_hit", "glint", [148, 206, 255], [255, 214, 134], [255, 255, 255], "#E0F2FE", 0),
+  makeAura("Eternal", 100000, "Gray Neon", "clockworkSeal", "critical_hit", "glint", [244, 164, 96], [255, 224, 168], [214, 128, 82], "#FED7AA", 0),
+  makeAura("Sanctuary", 125000, "Beacon", "lotusShield", "glint", "bubble", [255, 242, 168], [168, 248, 255], [255, 255, 255], "#FEF9C3", 0),
+  makeAura("Isotope", 150000, "Uranium Glass", "torusKnot", "glint", "effect_5", [128, 255, 142], [122, 248, 255], [238, 255, 186], "#BBF7D0", 0),
+  makeAura("Solar Crown", 180000, "Yellow Portal", "sunEclipseSeal", "glint", "critical_hit", [255, 214, 56], [255, 248, 178], [255, 158, 62], "#FDE047", 0),
+  makeAura("Starforge", 210000, "Starframe", "hexagramSeal", "critical_hit", "glint", [148, 206, 255], [255, 214, 134], [255, 255, 255], "#E0F2FE", 0),
   makeAura("Origin", 250000, "Black Neon", "infinityLemniscate", "square_particle", "glint", [255, 255, 220], [128, 248, 255], [198, 168, 255], "#67E8F9", 0),
-  makeAura("Hypernova", 300000, "Orange Portal", "starburst", "critical_hit", "glint", [255, 134, 48], [255, 238, 128], [255, 168, 238], "#FDBA74", 0),
-  makeAura("Chronos", 350000, "Gold Trophy", "orbitalSpheres", "glint", "square_particle", [255, 224, 112], [148, 228, 255], [255, 255, 242], "#FEF08A", 0),
-  makeAura("Valkyrion", 420000, "Pure Diamond Ore", "angelWings", "glint", "critical_hit", [168, 244, 255], [255, 255, 255], [255, 234, 156], "#BAE6FD", 0),
-  makeAura("Eclipse King", 460000, "Black Portal", "demonWings", "soul_0", "glint", [176, 98, 255], [255, 198, 86], [236, 202, 255], "#D8B4FE", 0),
+  makeAura("Hypernova", 300000, "Orange Portal", "sunEclipseSeal", "critical_hit", "glint", [255, 134, 48], [255, 238, 128], [255, 168, 238], "#FDBA74", 0),
+  makeAura("Chronos", 350000, "Gold Trophy", "clockworkSeal", "glint", "square_particle", [255, 224, 112], [148, 228, 255], [255, 255, 242], "#FEF08A", 0),
+  makeAura("Valkyrion", 420000, "Pure Diamond Ore", "swordRing", "glint", "critical_hit", [168, 244, 255], [255, 255, 255], [255, 234, 156], "#BAE6FD", 0),
+  makeAura("Eclipse King", 460000, "Black Portal", "yinYangSeal", "soul_0", "glint", [176, 98, 255], [255, 198, 86], [236, 202, 255], "#D8B4FE", 0),
 
   // =========================================================================
   // 9. CELESTIAL (1/500,000 - 1/2,499,999) — 8 auras
   // =========================================================================
   makeAura("Omnipotent", 500000, "Light Gray Neon", "divineCross", "glint", "soul_0", [176, 112, 255], [238, 198, 255], [148, 242, 255], "#D8B4FE", 0),
-  makeAura("Moonborn", 620000, "Pure Moonstone Ore", "cosmicGalaxy", "glint", "bubble", [158, 212, 255], [224, 186, 255], [255, 255, 255], "#BAE6FD", 0),
-  makeAura("Miracle", 777777, "Light Blue Neon", "angelWings", "glint", "heart", [192, 255, 255], [255, 255, 255], [255, 236, 172], "#A5F3FC", 0),
-  makeAura("Genesis", 1000000, "Lime Neon", "tripleHelix", "square_particle", "glint", [112, 255, 232], [186, 255, 168], [168, 238, 255], "#5EEAD4", 0),
+  makeAura("Moonborn", 620000, "Pure Moonstone Ore", "armillarySphere", "glint", "bubble", [158, 212, 255], [224, 186, 255], [255, 255, 255], "#BAE6FD", 0),
+  makeAura("Miracle", 777777, "Light Blue Neon", "butterflyAura", "glint", "heart", [192, 255, 255], [255, 255, 255], [255, 236, 172], "#A5F3FC", 0),
+  makeAura("Genesis", 1000000, "Lime Neon", "yinYangSeal", "square_particle", "glint", [112, 255, 232], [186, 255, 168], [168, 238, 255], "#5EEAD4", 0),
   makeAura("Event Horizon", 1250000, "Comet Heart", "blackHole", "soul_0", "critical_hit", [255, 152, 62], [176, 108, 255], [255, 248, 214], "#FDE68A", 0),
-  makeAura("Prismatica", 1500000, "Magenta Portal", "crystalCage", "glint", "critical_hit", [255, 148, 242], [128, 248, 255], [255, 244, 148], "#F5D0FE", 0),
-  makeAura("Astral Sovereign", 1850000, "Blue Portal", "cosmicGalaxy", "glint", "critical_hit", [112, 192, 255], [218, 168, 255], [255, 252, 224], "#93C5FD", 0),
-  makeAura("Elysium", 2200000, "Diamond Trophy", "phoenixWings", "glint", "heart", [168, 248, 255], [255, 242, 186], [255, 206, 244], "#E0F2FE", 0),
+  makeAura("Prismatica", 1500000, "Magenta Portal", "tesseractCage", "glint", "critical_hit", [255, 148, 242], [128, 248, 255], [255, 244, 148], "#F5D0FE", 0),
+  makeAura("Astral Sovereign", 1850000, "Blue Portal", "armillarySphere", "glint", "critical_hit", [112, 192, 255], [218, 168, 255], [255, 252, 224], "#93C5FD", 0),
+  makeAura("Elysium", 2200000, "Diamond Trophy", "lotusShield", "glint", "heart", [168, 248, 255], [255, 242, 186], [255, 206, 244], "#E0F2FE", 0),
 
   // =========================================================================
   // 10. TRANSCENDENT (1/2,500,000 - 1/19,999,999) — 6 auras
   // =========================================================================
-  makeAura("Paradox", 2500000, "Isotope Comet Ore", "infinityLemniscate", "square_particle", "critical_hit", [112, 255, 244], [255, 118, 224], [255, 255, 255], "#A5F3FC", 0),
-  makeAura("Archon", 4000000, "Moonstone Trophy", "divineCross", "glint", "critical_hit", [186, 224, 255], [255, 234, 148], [232, 192, 255], "#E0E7FF", 0),
-  makeAura("Celestia", 6000000, "Light Blue Portal", "angelWings", "glint", "bubble", [198, 244, 255], [255, 255, 255], [255, 218, 248], "#F0F9FF", 0),
-  makeAura("Lucky Seven", 7777777, "Ultra Lucky Block", "starburst", "glint", "critical_hit", [255, 224, 48], [112, 255, 178], [255, 255, 238], "#FDE047", 0),
+  makeAura("Paradox", 2500000, "Isotope Comet Ore", "torusKnot", "square_particle", "critical_hit", [112, 255, 244], [255, 118, 224], [255, 255, 255], "#A5F3FC", 0),
+  makeAura("Archon", 4000000, "Moonstone Trophy", "hexagramSeal", "glint", "critical_hit", [186, 224, 255], [255, 234, 148], [232, 192, 255], "#E0E7FF", 0),
+  makeAura("Celestia", 6000000, "Light Blue Portal", "seraphimWings", "glint", "bubble", [198, 244, 255], [255, 255, 255], [255, 218, 248], "#F0F9FF", 0),
+  makeAura("Lucky Seven", 7777777, "Ultra Lucky Block", "spirographMandala", "glint", "critical_hit", [255, 224, 48], [112, 255, 178], [255, 255, 238], "#FDE047", 0),
   makeAura("Infinity", 10000000, "White Neon", "infinityLemniscate", "glint", "square_particle", [255, 255, 255], [186, 248, 255], [232, 212, 255], "#FFFFFF", 0),
   makeAura("Apotheosis", 15000000, "White Portal", "divineCross", "glint", "critical_hit", [255, 248, 214], [198, 244, 255], [255, 255, 255], "#FEF9C3", 0),
 
   // =========================================================================
   // 11. SOVEREIGN (1/20,000,000 - 1/100,000,000) — 4 auras
   // =========================================================================
-  makeAura("Aetherion", 25000000, "Isotope Comet Heart", "phoenixWings", "glint", "critical_hit", [112, 255, 255], [218, 168, 255], [255, 246, 178], "#A5F3FC", 0),
-  makeAura("Oblivion", 45000000, "Evil Lucky Block", "blackHole", "soul_0", "critical_hit", [244, 72, 182], [148, 92, 255], [255, 222, 148], "#F5D0FE", 0),
-  makeAura("Sol Invictus", 75000000, "Pure Voltite Ore", "starburst", "glint", "critical_hit", [255, 234, 98], [255, 255, 240], [128, 246, 255], "#FEF08A", 0),
-  makeAura("Omniverse", 100000000, "Nova Trophy", "infinityLemniscate", "glint", "critical_hit", [255, 186, 255], [148, 248, 255], [255, 248, 186], "#FAE8FF", 0),
+  makeAura("Aetherion", 25000000, "Isotope Comet Heart", "seraphimWings", "glint", "critical_hit", [112, 255, 255], [218, 168, 255], [255, 246, 178], "#A5F3FC", 0),
+  makeAura("Oblivion", 45000000, "Evil Lucky Block", "chainRing", "soul_0", "critical_hit", [244, 72, 182], [148, 92, 255], [255, 222, 148], "#F5D0FE", 0),
+  makeAura("Sol Invictus", 75000000, "Pure Voltite Ore", "sunEclipseSeal", "glint", "critical_hit", [255, 234, 98], [255, 255, 240], [128, 246, 255], "#FEF08A", 0),
+  makeAura("Omniverse", 100000000, "Nova Trophy", "spirographMandala", "glint", "critical_hit", [255, 186, 255], [148, 248, 255], [255, 248, 186], "#FAE8FF", 0),
 ];
 
 export const AURA_BY_NAME = Object.fromEntries(AURAS.map((aura) => [aura.name, aura]));

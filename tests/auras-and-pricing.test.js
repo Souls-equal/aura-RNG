@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { AURAS, getAuraByName, SHAPE_NAMES } from "../src/data/auras.js";
+import { AURAS, getAuraByName, getAuraScaleForChance, SHAPE_NAMES } from "../src/data/auras.js";
 import { getTierById, TIERS } from "../src/data/tiers.js";
 import { buildAuraItemAttributes, buildQuantityOptions, isAuraItem, parseAuraFromItem, parseQuantityInput } from "../src/core/inventory.js";
 import { getAuraBuyValue, getAuraSellValue, roundNicePrice } from "../src/core/pricing.js";
@@ -22,7 +22,7 @@ test("Catalogue contient 150 auras uniques, toutes valides et triables", () => {
   const names = new Set();
   const shapesSet = new Set(SHAPE_NAMES);
   const validTiers = new Set(TIERS.map((t) => t.id));
-  assert.equal(SHAPE_NAMES.length, 22);
+  assert.equal(SHAPE_NAMES.length, 36);
 
   for (let i = 0; i < AURAS.length; i++) {
     const a = AURAS[i];
@@ -52,12 +52,28 @@ test("Les 58 auras originales sont toutes préservées (et Eternity n'utilise pl
   assert.equal(eternity.block, "Darkstone");
 });
 
-test("Chaque des 22 formes 3D est utilisée par au moins 2 auras", () => {
+test("Chacune des 36 formes 3D est utilisée par au moins 2 auras", () => {
   const counts = new Map(SHAPE_NAMES.map((s) => [s, 0]));
   for (const aura of AURAS) counts.set(aura.shape, (counts.get(aura.shape) || 0) + 1);
   for (const [shape, count] of counts.entries()) {
     assert.ok(count >= 2, `Forme sous-utilisée : ${shape} (${count})`);
   }
+});
+
+test("Taille d'aura automatique : strictement croissante avec la rareté (0.72x -> 3.35x)", () => {
+  const sorted = [...AURAS].sort((a, b) => a.chance - b.chance);
+  assert.equal(sorted[0].scale, 0.72);
+  assert.equal(sorted[sorted.length - 1].scale, 3.35);
+  let prev = 0;
+  for (const aura of sorted) {
+    assert.ok(aura.scale >= prev, `Échelle non monotone sur ${aura.name}: ${aura.scale} < ${prev}`);
+    assert.equal(aura.scale, getAuraScaleForChance(aura.chance));
+    prev = aura.scale;
+  }
+  // Vérifie une progression marquée entre paliers
+  assert.ok(getAuraByName("Nebula").scale > getAuraByName("Earth").scale + 0.5);
+  assert.ok(getAuraByName("Chronos").scale > getAuraByName("Nebula").scale + 0.5);
+  assert.ok(getAuraByName("Omniverse").scale > getAuraByName("Chronos").scale + 0.8);
 });
 
 test("Pricing proportionnel à la rareté : monotone et sell < buy (zéro exploit d'arbitrage)", () => {

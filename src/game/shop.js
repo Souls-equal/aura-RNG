@@ -17,15 +17,14 @@
  *      - Remboursement automatique garanti si l'inventaire est plein.
  *
  *   3. Options ("options") :
- *      - Taille d'aura (`auraScale`), Auto-Roll, Ornements 3D, Unequip, Musique
- *        d'ambiance et récapitulatif Stats / Index de collection.
+ *      - Auto-Roll, Ornements 3D, Unequip, Musique d'ambiance et récapitulatif
+ *        Stats / Index de collection (la taille d'aura est automatique selon la rareté).
  *
  * Toutes les images de tuiles sont des noms de blocs/items Bloxd vérifiés.
  * Zéro emoji dans les titres, descriptions, badges et messages.
  */
 
 import {
-  AURA_FX_CONFIG,
   CURRENCY,
   MARKET_CONFIG,
   MAX_DIRECT_SELL_TILES,
@@ -578,29 +577,8 @@ export function renderOptionsShop(playerId) {
     ],
   });
 
-  // Taille des particules d'aura
-  const scaleLabels = AURA_FX_CONFIG.scalePresets.map((p) => p.label);
-  const currentPreset = AURA_FX_CONFIG.scalePresets.reduce((best, cur) =>
-    Math.abs(cur.value - stats.scale) < Math.abs(best.value - stats.scale) ? cur : best,
-  );
-  setPlayerItem(playerId, CAT_OPTIONS, "opt_scale", {
-    image: "Beacon",
-    sortPriority: 950,
-    canBuy: true,
-    customTitle: [icon("fa-solid fa-expand", PALETTE.brand), bold(" Aura Size", PALETTE.text)],
-    description: [
-      t("Adjust the size of your equipped 3D aura.\n", PALETTE.soft),
-      t("Current: ", PALETTE.muted),
-      bold(stats.scale + "x", PALETTE.brand),
-    ],
-    userInput: {
-      type: "dropdown",
-      dropdownOptions: scaleLabels,
-      initialValue: currentPreset.label,
-      autoSubmit: false,
-    },
-    buyButtonText: "Apply",
-  });
+  // Retire l'ancienne tuile `opt_scale` si un client l'avait encore en cache
+  hidePlayerItem(playerId, CAT_OPTIONS, "opt_scale");
 
   // Auto-Roll
   setPlayerItem(playerId, CAT_OPTIONS, "opt_autoroll", {
@@ -878,15 +856,6 @@ function handleMarketPurchase(playerId, itemKey, boughtItem) {
 }
 
 function handleOptionsAction(playerId, itemKey, userInput) {
-  if (itemKey === "opt_scale") {
-    const preset = AURA_FX_CONFIG.scalePresets.find((p) => p.label === userInput);
-    if (!preset) return;
-    const saved = store.setPlayerAuraScale(playerId, preset.value);
-    sendShopBanner(playerId, [icon("fa-solid fa-check", PALETTE.success), t(" Aura size set to ", PALETTE.soft), bold(saved + "x", PALETTE.brand)]);
-    renderOptionsShop(playerId);
-    return;
-  }
-
   if (itemKey === "opt_autoroll") {
     const next = !store.isAutoRollEnabled(playerId);
     store.setAutoRollEnabled(playerId, next);

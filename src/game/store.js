@@ -6,9 +6,8 @@
  * à la première connexion, et chaque modification met à jour un miroir DB.
  */
 
-import { AURA_FX_CONFIG, CURRENCY, DB_KEYS, MUSIC_TRACKS } from "../config.js";
+import { CURRENCY, DB_KEYS, MUSIC_TRACKS } from "../config.js";
 import { AURAS, getAuraByName } from "../data/auras.js";
-import { clamp } from "../utils/format.js";
 import { hasApi, reportError } from "../utils/safe.js";
 
 /** Joueurs pour lesquels `api.setCurrency` est actif dans cette session. */
@@ -217,20 +216,6 @@ export function setEquippedAura(playerId, auraName) {
   writePlayerDb(playerId, DB_KEYS.equippedAura, auraName);
 }
 
-export function getPlayerAuraScale(playerId) {
-  const raw = Number(readPlayerDb(playerId, DB_KEYS.auraScale, 0));
-  if (!Number.isFinite(raw) || raw <= 0) return AURA_FX_CONFIG.defaultScale;
-  // L'ancien code initialisait `auraScale` à 4.5 (inutilisé) : on ramène proprement.
-  if (raw > AURA_FX_CONFIG.maxScale) return AURA_FX_CONFIG.defaultScale;
-  return clamp(Math.round(raw * 10) / 10, AURA_FX_CONFIG.minScale, AURA_FX_CONFIG.maxScale);
-}
-
-export function setPlayerAuraScale(playerId, value) {
-  const clamped = clamp(Math.round((Number(value) || AURA_FX_CONFIG.defaultScale) * 10) / 10, AURA_FX_CONFIG.minScale, AURA_FX_CONFIG.maxScale);
-  writePlayerDb(playerId, DB_KEYS.auraScale, clamped);
-  return clamped;
-}
-
 export function getSellSelection(playerId) {
   const raw = readPlayerDb(playerId, DB_KEYS.sellSelected, "");
   return typeof raw === "string" && raw.length > 0 ? raw : null;
@@ -378,7 +363,6 @@ export function getPlayerStats(playerId) {
     bestEver: getBestAuraEver(playerId),
     discoveredCount: getDiscoveredCount(playerId),
     totalAuras: AURAS.length,
-    scale: getPlayerAuraScale(playerId),
     meshFx: isMeshFxEnabled(playerId),
     musicId: getMusicTrackId(playerId),
     autoRoll: isAutoRollEnabled(playerId),

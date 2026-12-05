@@ -5,7 +5,7 @@
  *   - ne rien retourner (`undefined`) sinon, pour laisser passer `/spawn`, etc.
  */
 
-import { AURA_FX_CONFIG, PALETTE } from "../config.js";
+import { PALETTE } from "../config.js";
 import { AURAS, getAuraByName } from "../data/auras.js";
 import { getEventByName } from "../data/events.js";
 import { getAuraBuyValue, getAuraSellValue } from "../core/pricing.js";
@@ -31,7 +31,6 @@ function showHelp(playerId, owner) {
     bold("/aura autoroll", PALETTE.success), t(" - Toggle Auto-Roll\n", PALETTE.soft),
     bold("/aura equip", PALETTE.text), t(" / ", PALETTE.divider),
     bold("unequip", PALETTE.text), t(" - Manage aura\n", PALETTE.soft),
-    bold("/aura scale <0.6-2.5>", PALETTE.text), t(" - Aura size\n", PALETTE.soft),
     bold("/aura stats", PALETTE.text), t(" | ", PALETTE.divider),
     bold("/aura value <name>\n", PALETTE.text),
     divider(22, PALETTE.brand),
@@ -116,14 +115,8 @@ export function handlePlayerCommand(playerId, rawCommand) {
     return true;
   }
 
-  if (sub === "scale") {
-    const val = parseFloat(parts[2]);
-    if (!Number.isFinite(val)) {
-      sendError(playerId, [t(`Usage: /aura scale <${AURA_FX_CONFIG.minScale}-${AURA_FX_CONFIG.maxScale}>`, PALETTE.error)]);
-      return true;
-    }
-    const saved = store.setPlayerAuraScale(playerId, val);
-    sendSuccess(playerId, [t("Aura scale set to ", PALETTE.soft), bold(saved + "x", PALETTE.brand), t(".", PALETTE.soft)]);
+  if (sub === "scale" || sub === "size") {
+    sendInfo(playerId, [t("Aura size scales automatically with rarity (rarer = larger).", PALETTE.soft)]);
     return true;
   }
 

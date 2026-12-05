@@ -96,27 +96,26 @@ export const SHOP_CATEGORIES = {
 /** Limite de tuiles de vente directe par joueur (en plus du sélecteur complet). */
 export const MAX_DIRECT_SELL_TILES = 24;
 
-/** Paramètres des particules d'auras et ornements 3D. */
+/** Paramètres des particules d'auras et ornements 3D.
+ *  La taille visuelle d'une aura est strictement automatique et proportionnelle
+ *  à sa rareté (les joueurs ne peuvent plus la modifier manuellement). */
 export const AURA_FX_CONFIG = {
   /** Cadence d'émission des formes 3D (tous les 3 ticks ≈ 6.6 Hz). */
   emitEveryTicks: 3,
-  defaultScale: 1.2,
-  minScale: 0.6,
-  maxScale: 2.5,
-  scalePresets: [
-    { label: "Compact (0.8x)", value: 0.8 },
-    { label: "Normal (1.2x)", value: 1.2 },
-    { label: "Large (1.6x)", value: 1.6 },
-    { label: "Grand (2.2x)", value: 2.2 },
-  ],
+  /** Bornes automatiques de taille selon la rareté (`1/2` -> `1/100,000,000`). */
+  minRarityScale: 0.72,
+  maxRarityScale: 3.35,
   /** Réduit le budget particules par joueur si le lobby est très peuplé. */
   crowdedLobbyThreshold: 12,
   /** Plafond d'émetteurs ParticleEmitter persistants (limite moteur = 400 meshes). */
-  maxPersistentEmitters: 40,
-  /** Distance d'affichage des particules selon la rareté. */
-  baseHideDist: 28,
+  maxPersistentEmitters: 64,
+  /** Distances d'affichage des particules selon la rareté (plus rare = visible de loin). */
+  baseHideDist: 26,
   rareHideDist: 42,
-  mythicHideDist: 60,
+  legendaryHideDist: 56,
+  mythicHideDist: 68,
+  divineHideDist: 84,
+  sovereignHideDist: 110,
 };
 
 /** Positions par défaut des PNJ interactifs (modifiables en jeu via `/aura npc`). */
@@ -219,11 +218,10 @@ export const PALETTE = {
   barBg: "#1E293BD9",
 };
 
-/** Clés PlayerDb (compatibles avec les anciennes sauvegardes `equippedAura`, `money`, `auraScale`). */
+/** Clés PlayerDb (compatibles avec les anciennes sauvegardes `equippedAura`, `money`). */
 export const DB_KEYS = {
   equippedAura: "equippedAura",
   money: "money",
-  auraScale: "auraScale",
   sellSelected: "sell_selected_aura",
   totalRolls: "aura_total_rolls",
   totalEarned: "aura_total_earned",

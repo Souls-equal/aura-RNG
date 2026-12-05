@@ -50,7 +50,7 @@ test("E2E : connexion, migration legacy, zéro erreur et zéro emoji dans toute 
     new Map([
       ["money", 1250],
       ["equippedAura", "Starlight"],
-      ["auraScale", 4.5], // ancienne valeur démesurée -> doit être normalisée
+      ["auraScale", 4.5], // ancienne clé ignorée : la taille suit désormais la rareté
     ]),
   );
 
@@ -71,9 +71,9 @@ test("E2E : connexion, migration legacy, zéro erreur et zéro emoji dans toute 
 
   // Migration monnaie -> Currency API
   assert.equal(p.currencies.get("money")?.amount, 1250);
-  // Ancienne scale 4.5 normalisée à 1.2 (défaut)
-  assert.equal(h.api.getPlayerDbValue("p1", "auraScale"), 1.2);
-  // Effet 3D attaché pour Starlight (Epic+ -> 1/2500)
+  // L'ancienne tuile `opt_scale` n'est plus proposée aux joueurs
+  assert.equal(h.getShopItems("p1", "options").has("opt_scale"), false);
+  // Effet 3D attaché pour Starlight (Epic+)
   assert.ok(p.attachments.has("HeadMesh"));
   // Aucune erreur loggée
   assert.deepEqual(h.logs, []);
@@ -330,8 +330,11 @@ test("E2E : mode repli sans Currency API native, sélecteur Sell complet et pann
   assert.ok(p.attachments.has("HeadMesh"));
 
   h.context.AuraRNG.openOptions("p1");
-  h.buyShopItem("p1", "options", "opt_scale", "Large (1.6x)");
-  assert.equal(h.api.getPlayerDbValue("p1", "auraScale"), 1.6);
+  // Plus de réglage manuel de taille d'aura (`opt_scale` retiré, `/aura scale` informatif uniquement)
+  assert.equal(h.getShopItems("p1", "options").has("opt_scale"), false);
+  const scaleCmdHandled = h.context.playerCommand("p1", "aura scale 2.0");
+  assert.equal(scaleCmdHandled, true);
+  assert.equal(h.api.getPlayerDbValue("p1", "auraScale"), null);
 
   h.buyShopItem("p1", "options", "opt_mesh");
   assert.equal(p.attachments.has("HeadMesh"), false);

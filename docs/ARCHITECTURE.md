@@ -5,7 +5,7 @@
 - `src/config.js` — Constantes de gameplay, économie, timer Market, positions PNJ par défaut, palette CSS, clés DB.
 - `src/data/`
   - `tiers.js` — 11 paliers de rareté (`Common` -> `Sovereign`), couleurs claires, icônes, sons, bordures et presets de feux d'artifice.
-  - `auras.js` — 150 auras (58 originales + 92 nouvelles) associées à 22 formes 3D et des blocs Bloxd vérifiés.
+  - `auras.js` — 150 auras (58 originales + 92 nouvelles) associées à 36 formes 3D, une échelle automatique `getAuraScaleForChance` (`0.72x` -> `3.35x`) et des blocs Bloxd vérifiés.
   - `events.js` — 12 événements mondiaux pondérés (ciel, lumière, multiplicateurs de Luck, vitesse de roll et déplacement).
 - `src/core/` (fonctions pures, sans dépendance à `api`)
   - `pricing.js` — Formules `getAuraSellValue` et `getAuraBuyValue` (`sell < buy` garanti).
@@ -18,7 +18,7 @@
 - `src/game/`
   - `store.js` — `PlayerDb` / `LobbyDb` + intégration Bloxd Currency API (`api.setCurrency` / `giveCurrencyAmount`) avec migration automatique depuis `playerDb("money")` et index de collection encodé en base36.
   - `playerInventory.js` — Scan instantané de l'inventaire et suppression **exacte par slot** via `api.setItemSlot`.
-  - `auraShapes.js` — 22 formes 3D animées + ornements `BloxdBlock` attachés sur `HeadMesh` + anneaux `ParticleEmitter` suivis côté client + célébrations de drops.
+  - `auraShapes.js` — 36 formes 3D animées (dont 14 géométries avancées inspirées de `Bloxd-Particle-studio` en placement net `pos1 === pos2` + entrelacement multi-frames), couches de rareté automatiques (`Legendary+` -> `Sovereign`), ornements `BloxdBlock` sur `HeadMesh` évolutifs + 1 à 2 anneaux `ParticleEmitter` suivis côté client (`Divine+`) + célébrations de drops.
   - `hud.js` — `RightInfoText`, `middleTextTop`, `headerChips`, `middleTextLower`, `queueMiddleTextUpper`, `sendFlyingMiddleMessage`, `nameTagInfo`, `lobbyLeaderboardInfo/Values`, `dialogue` auto-effacé.
   - `events.js` — Cycle et persistance des événements mondiaux.
   - `market.js` — Rotation périodique de 6 auras totalement aléatoires et persistance `LobbyDb`.
@@ -28,7 +28,7 @@
   - `commands.js` — Parseur `/aura ...` (joueurs + propriétaire).
 - `src/worldCode.js` — Point d'entrée unique assignant tous les callbacks Bloxd et exposant `globalThis.AuraRNG`.
 - `tools/build-world-code.mjs` — Bundler `esbuild` -> `world-code/worldCode.js` (limite 512 000 caractères).
-- `tests/` — Suite `node --test` vérifiant les assets officiels Bloxd (`assets-snapshot.json`), l'absence totale d'emojis, les 150 auras, les 22 formes 3D, l'économie et l'exécution E2E du bundle compilé dans un `vm` sandboxé.
+- `tests/` — Suite `node --test` vérifiant les assets officiels Bloxd (`assets-snapshot.json`), l'absence totale d'emojis, les 150 auras, les 36 formes 3D, la taille automatique croissante, l'économie et l'exécution E2E du bundle compilé dans un `vm` sandboxé.
 
 ## Formules clés
 

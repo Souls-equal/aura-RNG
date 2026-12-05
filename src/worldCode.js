@@ -116,8 +116,7 @@ tick = () => {
         const playerId = players[i];
         const aura = store.getEquippedAura(playerId);
         if (!aura) continue;
-        const scale = store.getPlayerAuraScale(playerId);
-        auraShapes.renderAuraFrame(playerId, aura, scale, timeSec, players.length);
+        auraShapes.renderAuraFrame(playerId, aura, timeSec, players.length);
       }
     } catch (error) {
       reportError("tickParticles", error);
@@ -167,8 +166,6 @@ onPlayerJoin = (playerId) => {
     ensureBoot();
     store.initPlayerCurrency(playerId);
     store.loadAutoRollPreference(playerId);
-    // Normalise les anciennes valeurs d'auraScale (ex. 4.5 -> 1.2)
-    store.setPlayerAuraScale(playerId, store.getPlayerAuraScale(playerId));
 
     hud.setupPlayerClient(playerId);
     events.applyEventToPlayer(playerId);
