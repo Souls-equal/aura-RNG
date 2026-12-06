@@ -100,7 +100,9 @@ test("E2E Podiums (style Christmas Party, par serveur) : Top 3 Auras + Top 3 Plu
   assert.deepEqual(auraStatues[0].pos, [1123, 1016, 1087]);
   assert.deepEqual(auraStatues[1].pos, [1121, 1015, 1087]);
   assert.deepEqual(auraStatues[2].pos, [1125, 1014, 1087]);
-  assert.equal(auraStatues[0].rot[1], Math.PI);
+  assert.equal(auraStatues[0].rot[1], 0);
+  assert.equal(auraStatues[1].rot[1], 0);
+  assert.equal(auraStatues[2].rot[1], 0);
   assert.equal(auraStatues[0].settings.get("lockHeadToBody"), true);
   assert.deepEqual(auraStatues[0].opts.textures, { skin: "wizard" });
   assert.match(plainText(auraStatues[0].settings.get("nameTagInfo").content), /1st.*Charlie/);
