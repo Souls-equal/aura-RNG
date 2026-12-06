@@ -9,16 +9,17 @@
  *   - rich : [1150, 1016, 1087] (1st), [1150, 1015, 1085] (2nd), [1150, 1014, 1089] (3rd)
  */
 
-import { PALETTE, PODIUM_COLORS, PODIUM_CONFIG } from "../config.js";
+import { PALETTE, PODIUM_COLORS, PODIUM_CONFIG, TICKS_PER_SECOND } from "../config.js";
 import { getAuraByName } from "../data/auras.js";
 import { packTop, setScore, unpackTop, upsertBest } from "../core/podiumBoard.js";
 import { formatCompact, formatNumber } from "../utils/format.js";
-import { hasApi } from "../utils/safe.js";
+import { getNow, hasApi } from "../utils/safe.js";
 import { bold, sanitizeNameTag, t } from "../utils/text.js";
 
+const CHECK_INTERVAL_MS = Math.max(1000, Math.round((PODIUM_CONFIG.tickInterval / TICKS_PER_SECOND) * 1000));
 const parts = ["skin", "hat", "head", "eyebrows", "eyes", "back", "body", "legs", "shoes"];
 const reported = new Set();
-let ticks = 0;
+let lastCheckMs = 0;
 
 function makePodium(cfg, subtitleFn) {
   return {
@@ -293,9 +294,9 @@ export function refreshPodium(kind = "all") {
 }
 
 export function tick() {
-  if (ticks === 0) ensure();
-  if (++ticks >= PODIUM_CONFIG.tickInterval) {
-    ticks = 0;
+  const now = getNow();
+  if (lastCheckMs === 0 || now < lastCheckMs || now - lastCheckMs >= CHECK_INTERVAL_MS) {
+    lastCheckMs = now;
     ensure();
   }
 }

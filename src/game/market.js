@@ -6,12 +6,13 @@
  * sont persistés dans `LobbyDb` pour survivre aux redémarrages de lobby.
  */
 
-import { MARKET_CONFIG, PALETTE, TICKS_PER_SECOND } from "../config.js";
+import { MARKET_CONFIG, PALETTE } from "../config.js";
 import { getAuraByName } from "../data/auras.js";
 import { getTierById } from "../data/tiers.js";
 import { getAuraBuyValue } from "../core/pricing.js";
 import { pickRandomMarketAuras } from "../core/rng.js";
 import { formatChanceShort, formatCompact, formatDuration } from "../utils/format.js";
+import { getNow } from "../utils/safe.js";
 import { bold, broadcastChat, chatLine, icon, sep, t, tag } from "../utils/text.js";
 import { broadcastSound } from "./hud.js";
 import { readLobbyDb, writeLobbyDb } from "./store.js";
@@ -19,14 +20,28 @@ import { readLobbyDb, writeLobbyDb } from "./store.js";
 const KEY_STOCK = MARKET_CONFIG.dbPrefix + "stock";
 const KEY_SECONDS = MARKET_CONFIG.dbPrefix + "secs";
 const KEY_ROTATION = MARKET_CONFIG.dbPrefix + "rot";
+const SAVE_INTERVAL_MS = 15_000;
 
 let currentStock = [];
 let secondsLeft = MARKET_CONFIG.rotationDurationSec;
 let rotationNumber = 0;
 let elapsedSinceRestock = MARKET_CONFIG.newBadgeWindowSec + 1;
-let subTicks = 0;
+let endsAtMs = 0;
+let restockedAtMs = 0;
+let lastTickMs = 0;
+let lastDisplayedSecond = MARKET_CONFIG.rotationDurationSec;
+let nextSaveAtMs = 0;
 let initialized = false;
-let saveCounter = 0;
+
+function syncClockBounds(now) {
+  if (lastTickMs > 0 && now < lastTickMs) {
+    const shift = now - lastTickMs;
+    endsAtMs += shift;
+    restockedAtMs += shift;
+    nextSaveAtMs += shift;
+  }
+  lastTickMs = now;
+}
 
 export function getMarketStock() {
   if (!initialized) initMarket(false);
@@ -35,7 +50,9 @@ export function getMarketStock() {
 
 export function getMarketSecondsLeft() {
   if (!initialized) initMarket(false);
-  return Math.max(0, secondsLeft);
+  const now = getNow();
+  syncClockBounds(now);
+  return Math.max(0, Math.ceil((endsAtMs - now) / 1000));
 }
 
 export function getMarketDurationSeconds() {
@@ -48,7 +65,10 @@ export function getRotationNumber() {
 }
 
 export function isFreshRestock() {
-  return elapsedSinceRestock <= MARKET_CONFIG.newBadgeWindowSec;
+  if (!initialized) initMarket(false);
+  const now = getNow();
+  syncClockBounds(now);
+  return Math.max(0, Math.floor((now - restockedAtMs) / 1000)) <= MARKET_CONFIG.newBadgeWindowSec;
 }
 
 export function getMarketSlotAura(slotIndex) {
@@ -61,13 +81,14 @@ export function saveMarketState() {
   if (!initialized || currentStock.length === 0) return;
   const serialized = currentStock.map((a) => a.name).join("|");
   writeLobbyDb(KEY_STOCK, serialized);
-  writeLobbyDb(KEY_SECONDS, Math.max(0, Math.floor(secondsLeft)));
+  writeLobbyDb(KEY_SECONDS, Math.max(0, Math.floor(getMarketSecondsLeft())));
   writeLobbyDb(KEY_ROTATION, Math.max(1, Math.floor(rotationNumber)));
 }
 
 /** Charge la rotation depuis LobbyDb ou en tire une nouvelle de 6 auras. */
 export function initMarket(announce = false) {
   initialized = true;
+  const now = getNow();
   const savedStock = readLobbyDb(KEY_STOCK, "");
   const savedSecs = Number(readLobbyDb(KEY_SECONDS, 0));
   const savedRot = Number(readLobbyDb(KEY_ROTATION, 0));
@@ -88,6 +109,11 @@ export function initMarket(announce = false) {
       secondsLeft = Math.min(MARKET_CONFIG.rotationDurationSec, Math.floor(savedSecs));
       rotationNumber = Math.max(1, Math.floor(savedRot) || 1);
       elapsedSinceRestock = MARKET_CONFIG.rotationDurationSec - secondsLeft;
+      endsAtMs = now + secondsLeft * 1000;
+      restockedAtMs = now - elapsedSinceRestock * 1000;
+      lastTickMs = now;
+      lastDisplayedSecond = secondsLeft;
+      nextSaveAtMs = now + SAVE_INTERVAL_MS;
       return currentStock;
     }
   }
@@ -98,11 +124,16 @@ export function initMarket(announce = false) {
 /** Tire 6 nouvelles auras totalement aléatoires et annonce le restock. */
 export function restockMarket(announce = true, rng = Math.random) {
   initialized = true;
+  const now = getNow();
   currentStock = pickRandomMarketAuras(MARKET_CONFIG.slotCount, rng);
   secondsLeft = MARKET_CONFIG.rotationDurationSec;
   rotationNumber = Math.max(1, rotationNumber + 1);
   elapsedSinceRestock = 0;
-  subTicks = 0;
+  endsAtMs = now + secondsLeft * 1000;
+  restockedAtMs = now;
+  lastTickMs = now;
+  lastDisplayedSecond = secondsLeft;
+  nextSaveAtMs = now + SAVE_INTERVAL_MS;
   saveMarketState();
 
   if (announce && currentStock.length > 0) {
@@ -139,29 +170,34 @@ export function restockMarket(announce = true, rng = Math.random) {
   return currentStock;
 }
 
-/** Avance le timer du shop périodique. Retourne `{ secondElapsed, restocked }`. */
+/** Avance le timer du shop périodique selon l'horloge réelle `api.now()`.
+ *  Retourne `{ secondElapsed, restocked }` même si le TPS serveur fluctue. */
 export function tickMarket() {
   if (!initialized) initMarket(false);
-  subTicks++;
-  if (subTicks < TICKS_PER_SECOND) {
-    return { secondElapsed: false, restocked: false };
-  }
-  subTicks = 0;
-  secondsLeft--;
-  elapsedSinceRestock++;
-  saveCounter++;
+  const now = getNow();
+  syncClockBounds(now);
 
-  if (secondsLeft <= 0) {
+  const remMs = endsAtMs - now;
+  elapsedSinceRestock = Math.max(0, Math.floor((now - restockedAtMs) / 1000));
+
+  if (remMs <= 0) {
     restockMarket(true);
-    saveCounter = 0;
     return { secondElapsed: true, restocked: true };
   }
 
-  if (saveCounter >= 15) {
-    saveCounter = 0;
+  const nextSecs = Math.ceil(remMs / 1000);
+  secondsLeft = nextSecs;
+
+  if (now >= nextSaveAtMs) {
+    nextSaveAtMs = now + SAVE_INTERVAL_MS;
     saveMarketState();
   }
-  return { secondElapsed: true, restocked: false };
+
+  if (nextSecs !== lastDisplayedSecond) {
+    lastDisplayedSecond = nextSecs;
+    return { secondElapsed: true, restocked: false };
+  }
+  return { secondElapsed: false, restocked: false };
 }
 
 export function resetMarketStateForTest() {
@@ -169,7 +205,10 @@ export function resetMarketStateForTest() {
   secondsLeft = MARKET_CONFIG.rotationDurationSec;
   rotationNumber = 0;
   elapsedSinceRestock = MARKET_CONFIG.newBadgeWindowSec + 1;
-  subTicks = 0;
+  endsAtMs = 0;
+  restockedAtMs = 0;
+  lastTickMs = 0;
+  lastDisplayedSecond = MARKET_CONFIG.rotationDurationSec;
+  nextSaveAtMs = 0;
   initialized = false;
-  saveCounter = 0;
 }

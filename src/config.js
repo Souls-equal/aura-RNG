@@ -105,17 +105,18 @@ export const MAX_DIRECT_SELL_TILES = 24;
  *  La taille de base suit la rareté, multipliée par le niveau actif de
  *  l'amélioration `Aura Size` (réglable parmi les paliers débloqués). */
 export const AURA_FX_CONFIG = {
-  /** Cadence d'émission des formes 3D (chaque tick = 50 ms / 20 Hz, vs 3 ticks avant). */
-  emitEveryTicks: 1,
-  /** Cadence adoucie quand le lobby est très peuplé (tous les 2 ticks = 100 ms / 10 Hz). */
-  crowdedEmitEveryTicks: 2,
+  /** Cadence d'émission des formes 3D en ms réelles (100 ms = 10 Hz ; chaque
+   *  particule vit ~0.45-0.60 s -> 5-6 couches actives sans saturer QuickJS). */
+  emitIntervalMs: 100,
+  /** Cadence adoucie quand le lobby est peuplé (150 ms ≈ 6.7 Hz). */
+  crowdedEmitIntervalMs: 150,
   /** Multiplicateur de durée de vie des particules d'auras (plus court = suit le joueur sans traînée). */
   particleLifeScale: 0.38,
   /** Bornes automatiques de taille selon la rareté (`1/2` -> `1/100,000,000`). */
   minRarityScale: 0.7,
   maxRarityScale: 6.2,
-  /** Réduit le budget particules par joueur si le lobby est très peuplé. */
-  crowdedLobbyThreshold: 12,
+  /** Réduit le budget particules par joueur si le lobby est peuplé. */
+  crowdedLobbyThreshold: 8,
   /** Plafond d'émetteurs ParticleEmitter persistants (limite moteur = 400 meshes). */
   maxPersistentEmitters: 80,
   /** Distances d'affichage des particules selon la rareté (les auras géantes se voient de très loin). */
