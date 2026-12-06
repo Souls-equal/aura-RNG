@@ -42,11 +42,12 @@ test("Catalogue UPGRADES : coûts croissants, sérialisation compacte et zéro a
     assert.ok(maxSell < buy, `Arbitrage possible sur ${aura.name}: maxSell=${maxSell} >= buy=${buy}`);
   }
 
-  // Sérialisation compacte & tolérance aux données invalides
-  const sample = { autoroll: 3, luck: 10, autosell: 4, gold: 5, size: 2, rollspeed: 5, pity: 1, double: 4 };
+  // Sérialisation compacte & tolérance aux données invalides (incl. anciennes sauvegardes 8 slots)
+  const sample = { autoroll: 3, luck: 10, autosell: 4, gold: 5, size: 2, rollspeed: 5, pity: 1, double: 4, hidedrops: 1 };
   const packed = packUpgradeLevels(sample);
   assert.ok(packed.length <= 40, `packUpgradeLevels trop grand: ${packed}`);
   assert.deepEqual(unpackUpgradeLevels(packed), sample);
+  assert.equal(unpackUpgradeLevels("[3,10,4,5,2,5,1,4]").hidedrops, 0);
   assert.equal(packUpgradeLevels({}), "");
   assert.deepEqual(unpackUpgradeLevels("{bad"), unpackUpgradeLevels(""));
   assert.deepEqual(unpackUpgradeLevels([999, -5, "x"]), {
@@ -58,6 +59,7 @@ test("Catalogue UPGRADES : coûts croissants, sérialisation compacte et zéro a
     rollspeed: 0,
     pity: 0,
     double: 0,
+    hidedrops: 0,
   });
 
   // Seuils Auto-Sell (LVL 1 = Common uniquement, LVL 2 = Uncommon & under, jamais Cosmic+)
@@ -401,4 +403,131 @@ test("E2E Upgrades : sélecteur Aura Size (Options + /aura size), redimensionnem
   assert.equal(h.context.playerCommand("p2", "/aura scale normal"), true);
   assert.equal(h.api.getPlayerDbValue("p2", DB_KEYS.auraSizeLevel), 0);
   assert.deepEqual(h.logs, []);
+});
+
+test("E2E Upgrades : Quiet Chat masque les messages 'got <aura>' et se réactive depuis Options", () => {
+  const playerDb = new Map();
+  const h = createWorldHarness({
+    playerDb,
+    customMath: Object.assign(Object.create(Math), { random: () => 0 }),
+  });
+  h.addPlayer("p1", { dbId: "db-p1", name: "Alice" });
+  h.addPlayer("p2", { dbId: "db-p2", name: "Bob" });
+
+  const clearChat = () => {
+    h.broadcasts.length = 0;
+    h.messages.length = 0;
+  };
+  const dropMessagesFor = (pid) => [
+    ...h.broadcasts.map(plainText),
+    ...h.messages.filter((m) => m.playerId === pid).map((m) => plainText(m.msg)),
+  ].filter((txt) => txt.includes(" got "));
+  const rollRare = (pid) => {
+    h.advanceTimeMs(2000);
+    h.context.onPlayerClick(pid, false, 0, 0, 0, "Air", null);
+    h.stepTicks(1);
+  };
+
+  // 1. Avant achat : `upg_hidedrops` est UNLOCK (1 000 Coins) et `opt_drop_chat` est Locked
+  const upgLocked = h.getShopItems("p1", "upgrades").get("upg_hidedrops");
+  assert.ok(upgLocked);
+  assert.equal(upgLocked.badge?.text, "UNLOCK");
+  const optLocked = h.getShopItems("p1", "options").get("opt_drop_chat");
+  assert.ok(optLocked);
+  assert.equal(optLocked.buyButtonText, "Locked");
+
+  // Cliquer sur `opt_drop_chat` avant achat ne cache rien
+  h.buyShopItem("p1", "options", "opt_drop_chat");
+  clearChat();
+  rollRare("p2");
+  assert.equal(h.broadcasts.length, 1, "Sans aucun filtre actif, broadcastMessage natif est utilisé");
+  assert.equal(dropMessagesFor("p1").length, 1);
+  assert.equal(dropMessagesFor("p2").length, 1);
+
+  // 2. Alice achète Quiet Chat -> s'active automatiquement (messages cachés pour Alice uniquement)
+  const cost = getUpgradeCost("hidedrops", 0);
+  h.api.setCurrencyAmount("p1", "money", cost + 500);
+  h.context.playerCommand("p1", "/aura upgrades");
+  h.buyShopItem("p1", "upgrades", "upg_hidedrops");
+  assert.equal(h.api.getCurrencyAmount("p1", "money"), 500);
+  assert.equal(h.api.getPlayerDbValue("p1", DB_KEYS.hideDropChat), 1);
+
+  const upgMax = h.getShopItems("p1", "upgrades").get("upg_hidedrops");
+  assert.equal(upgMax.badge?.text, "MAX");
+  assert.equal(upgMax.canBuy, false);
+  assert.match(plainText(upgMax.description), /Hidden/);
+
+  const optHidden = h.getShopItems("p1", "options").get("opt_drop_chat");
+  assert.equal(optHidden.buyButtonText, "Show");
+  assert.match(plainText(optHidden.description), /OFF \(Hidden\)/);
+  assert.ok(JSON.stringify(optHidden.customTitle).length <= MAX_SHOP_ARG_BYTES);
+  assert.ok(JSON.stringify(optHidden.description).length <= MAX_SHOP_ARG_BYTES);
+
+  // Bob tire une aura rare : Alice ne voit PAS le message chat, Bob le voit bien
+  clearChat();
+  rollRare("p2");
+  assert.equal(h.broadcasts.length, 0, "Ne doit pas diffuser à tout le lobby quand Alice filtre");
+  assert.equal(dropMessagesFor("p1").length, 0, "Alice ne doit plus voir 'Bob got ...'");
+  assert.equal(dropMessagesFor("p2").length, 1, "Bob doit toujours voir l'annonce");
+
+  // Alice tire une aura rare : son chat reste calme, Bob la voit toujours
+  clearChat();
+  rollRare("p1");
+  assert.equal(dropMessagesFor("p1").length, 0, "Alice ne voit pas non plus le message chat de son roll");
+  assert.equal(dropMessagesFor("p2").length, 1, "Bob voit toujours le drop d'Alice");
+
+  // Les annonces d'événements mondiaux et le chat normal ne sont PAS bloqués
+  clearChat();
+  h.context.AuraRNG.startEvent("Lunar Blessing");
+  assert.ok(h.broadcasts.some((b) => plainText(b).includes("Lunar Blessing")));
+  clearChat();
+  h.context.onPlayerChat("p2", "Salut tout le monde", "lobby");
+  assert.ok(h.broadcasts.some((b) => plainText(b).includes("Salut tout le monde")));
+
+  // 3. Alice réactive les messages depuis Options (bouton `Show`)
+  h.buyShopItem("p1", "options", "opt_drop_chat");
+  assert.equal(h.api.getPlayerDbValue("p1", DB_KEYS.hideDropChat), 0);
+  const optShown = h.getShopItems("p1", "options").get("opt_drop_chat");
+  assert.equal(optShown.buyButtonText, "Hide");
+  assert.match(plainText(optShown.description), /ON \(Shown\)/);
+  assert.match(plainText(h.getShopItems("p1", "upgrades").get("upg_hidedrops").description), /Shown/);
+
+  clearChat();
+  rollRare("p2");
+  assert.equal(h.broadcasts.length, 1, "Retour à broadcastMessage quand plus personne ne cache");
+  assert.equal(dropMessagesFor("p1").length, 1, "Alice revoit les messages après réactivation");
+  assert.equal(dropMessagesFor("p2").length, 1);
+
+  // 4. Persistance après reconnexion (réactivé = 0)
+  h.context.onPlayerLeave("p1");
+  const h2 = createWorldHarness({
+    playerDb,
+    customMath: Object.assign(Object.create(Math), { random: () => 0 }),
+  });
+  h2.addPlayer("p1", { dbId: "db-p1", name: "Alice" });
+  h2.addPlayer("p2", { dbId: "db-p2", name: "Bob" });
+  assert.equal(h2.getShopItems("p1", "options").get("opt_drop_chat").buyButtonText, "Hide");
+
+  // Re-cache les deux joueurs -> 0 message "got" envoyé
+  h2.buyShopItem("p1", "options", "opt_drop_chat");
+  h2.api.setCurrencyAmount("p2", "money", cost);
+  h2.context.playerCommand("p2", "/aura upgrades");
+  h2.buyShopItem("p2", "upgrades", "upg_hidedrops");
+  h2.broadcasts.length = 0;
+  h2.messages.length = 0;
+  h2.advanceTimeMs(2000);
+  h2.context.onPlayerClick("p2", false, 0, 0, 0, "Air", null);
+  h2.stepTicks(1);
+  assert.equal(h2.broadcasts.length, 0);
+  assert.equal(h2.messages.filter((m) => plainText(m.msg).includes(" got ")).length, 0);
+
+  // Persistance après reconnexion (caché = 1)
+  h2.context.onPlayerLeave("p1");
+  const h3 = createWorldHarness({ playerDb });
+  h3.addPlayer("p1", { dbId: "db-p1", name: "Alice" });
+  assert.equal(h3.getShopItems("p1", "options").get("opt_drop_chat").buyButtonText, "Show");
+
+  assert.deepEqual(h.logs, []);
+  assert.deepEqual(h2.logs, []);
+  assert.deepEqual(h3.logs, []);
 });

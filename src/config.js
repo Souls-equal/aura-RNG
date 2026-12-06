@@ -287,5 +287,6 @@ export const DB_KEYS = {
   upgrades: "aura_upgrades_v1",
   autoSellCap: "aura_autosell_cap",
   auraSizeLevel: "aura_size_level",
+  hideDropChat: "aura_hide_drop_chat",
   currencyMigrated: "aura_currency_migrated_v1",
 };

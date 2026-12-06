@@ -29,6 +29,7 @@ import {
   measurePayload,
   progressBar,
   sanitizeNameTag,
+  sendChat,
   sep,
   SIDEBAR_BAR_SIZE,
   SIDEBAR_BAR_SIZE_MOBILE,
@@ -459,6 +460,29 @@ export function updatePlayerLeaderboard(playerId, bestAura, money, totalRolls) {
 // FEEDBACK DES ROLLS, ÉQUIPEMENT & ANNONCES
 // =========================================================================
 
+/** Envoie une annonce globale "<player> got <aura>" en excluant les joueurs
+ *  qui ont activé l'amélioration Quiet Chat (`hideDropChat`). */
+function broadcastDropChat(parts) {
+  const players = getOnlinePlayers();
+  let anyHidden = false;
+  for (let i = 0; i < players.length; i++) {
+    if (store.isDropChatHidden(players[i])) {
+      anyHidden = true;
+      break;
+    }
+  }
+  if (!anyHidden) {
+    broadcastChat(parts);
+    return;
+  }
+  const fitted = fitTextStyling(parts, BUDGET_MESSAGE);
+  for (let i = 0; i < players.length; i++) {
+    if (!store.isDropChatHidden(players[i])) {
+      sendChat(players[i], fitted);
+    }
+  }
+}
+
 export function showRollFeedback(playerId, aura, isNewDiscovery, luckStacks, activeEvent, opts = null) {
   const tier = getTierById(aura.tier);
   const eventLuck = activeEvent ? activeEvent.luckMultiplier : 1;
@@ -546,7 +570,7 @@ export function showRollFeedback(playerId, aura, isNewDiscovery, luckStacks, act
     if (hasApi("getEntityName")) {
       try { playerName = api.getEntityName(playerId) || playerName; } catch (_) {}
     }
-    broadcastChat(
+    broadcastDropChat(
       chatLine(
         [
           icon(tier.icon, tier.color),
