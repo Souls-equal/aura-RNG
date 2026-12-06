@@ -66,7 +66,7 @@ test("pickRandomMarketAuras choisit exactement 6 auras distinctes de toutes rare
   const seenNames = new Set();
   let sawHighRarity = false;
 
-  for (let r = 0; r < 250; r++) {
+  for (let r = 0; r < 400; r++) {
     const pick = pickRandomMarketAuras(6, rng);
     assert.equal(pick.length, 6);
     const unique = new Set(pick.map((a) => a.name));
@@ -76,6 +76,6 @@ test("pickRandomMarketAuras choisit exactement 6 auras distinctes de toutes rare
       if (aura.chance >= 10_000_000) sawHighRarity = true;
     }
   }
-  assert.equal(seenNames.size, AURAS.length, "Toutes les 150 auras doivent pouvoir apparaître dans le Market");
+  assert.equal(seenNames.size, AURAS.length, "Toutes les 204 auras doivent pouvoir apparaître dans le Market");
   assert.ok(sawHighRarity, "Des auras très rares doivent pouvoir apparaître aléatoirement");
 });
