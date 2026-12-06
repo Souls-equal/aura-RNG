@@ -26,6 +26,8 @@ const moneyCache = new Map();
 const upgradesCache = new Map();
 /** Cache mémoire du palier actif d'Auto-Sell (`0` = Off, sinon `1..unlocked`). */
 const autoSellCapCache = new Map();
+/** Cache mémoire du palier actif d'Aura Size (`0` = Normal x1.0, sinon `1..unlocked`). */
+const auraSizeLevelCache = new Map();
 /** Cache des préférences en session. */
 const autoRollSet = new Set();
 /** Listeners optionnels appelés pour synchroniser les podiums serveur. */
@@ -341,6 +343,7 @@ export function getUpgradeLevel(playerId, upgradeId) {
 
 export function setUpgradeLevel(playerId, upgradeId, nextLevel) {
   const current = getUpgradeLevels(playerId);
+  const prevUnlocked = clampUpgradeLevel(upgradeId, current[upgradeId]);
   const clamped = clampUpgradeLevel(upgradeId, nextLevel);
   current[upgradeId] = clamped;
   upgradesCache.set(playerId, current);
@@ -354,6 +357,11 @@ export function setUpgradeLevel(playerId, upgradeId, nextLevel) {
     const prevCap = getAutoSellActiveLevel(playerId);
     if (clamped <= 0 || clamped > prevCap) {
       setAutoSellActiveLevel(playerId, clamped);
+    }
+  }
+  if (upgradeId === "size") {
+    if (clamped <= 0 || clamped > prevUnlocked || clamped < getAuraSizeActiveLevel(playerId)) {
+      setAuraSizeActiveLevel(playerId, clamped);
     }
   }
   return clamped;
@@ -377,7 +385,29 @@ export function getGoldMultiplier(playerId) {
 }
 
 export function getAuraSizeMultiplier(playerId) {
-  return getUpgradeValue("size", getUpgradeLevel(playerId, "size"));
+  return getUpgradeValue("size", getAuraSizeActiveLevel(playerId));
+}
+
+export function getAuraSizeActiveLevel(playerId) {
+  const unlocked = getUpgradeLevel(playerId, "size");
+  if (unlocked <= 0) return 0;
+  if (!auraSizeLevelCache.has(playerId)) {
+    const raw = readPlayerDb(playerId, DB_KEYS.auraSizeLevel, null);
+    const n = raw === null || raw === "" ? unlocked : Math.floor(Number(raw));
+    const clean = Number.isFinite(n) ? Math.max(0, Math.min(unlocked, n)) : unlocked;
+    auraSizeLevelCache.set(playerId, clean);
+  }
+  return Math.min(unlocked, auraSizeLevelCache.get(playerId));
+}
+
+export function setAuraSizeActiveLevel(playerId, level) {
+  const unlocked = getUpgradeLevel(playerId, "size");
+  const n = Math.floor(Number(level) || 0);
+  const clean = Math.max(0, Math.min(unlocked, n));
+  auraSizeLevelCache.set(playerId, clean);
+  if (unlocked > 0) writePlayerDb(playerId, DB_KEYS.auraSizeLevel, clean);
+  else removePlayerDb(playerId, DB_KEYS.auraSizeLevel);
+  return clean;
 }
 
 export function getManualRollSpeedMultiplier(playerId) {
@@ -514,6 +544,8 @@ export function getPlayerStats(playerId) {
     autoRollIntervalMs: getAutoRollIntervalMs(playerId),
     autoSellUnlocked: getUpgradeLevel(playerId, "autosell"),
     autoSellActive: getAutoSellActiveLevel(playerId),
+    auraSizeUnlocked: getUpgradeLevel(playerId, "size"),
+    auraSizeActive: getAuraSizeActiveLevel(playerId),
     upgrades: getUpgradeLevels(playerId),
   };
 }
@@ -535,5 +567,6 @@ export function forgetPlayer(playerId) {
   moneyCache.delete(playerId);
   upgradesCache.delete(playerId);
   autoSellCapCache.delete(playerId);
+  auraSizeLevelCache.delete(playerId);
   autoRollSet.delete(playerId);
 }

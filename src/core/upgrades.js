@@ -110,7 +110,7 @@ export const UPGRADES = [
     icon: "fa-solid fa-expand",
     color: "#C4B5FD",
     sortPriority: 910,
-    shortDesc: "Make the aura you wear look even bigger!",
+    shortDesc: "Grow your aura and pick any unlocked size in Options.",
     values: [1.0, 1.12, 1.24, 1.36, 1.48, 1.6],
     costs: [1_500, 9_000, 50_000, 350_000, 2_500_000],
     formatValue: (_lvl, val) => fmtMult(val),
@@ -251,4 +251,77 @@ export function parseAutoSellOption(label, unlockedLevel) {
   const opts = buildAutoSellOptions(unlockedLevel);
   const idx = opts.indexOf(String(label ?? ""));
   return idx >= 0 ? idx : clampUpgradeLevel("autosell", unlockedLevel);
+}
+
+/** Libellé d'un palier de taille d'aura (`0` = Normal x1.0, `1..5` = x1.12..x1.6). */
+export function getAuraSizeLabel(level) {
+  const lvl = clampUpgradeLevel("size", level);
+  const val = getUpgradeValue("size", lvl);
+  const mult = fmtMult(val);
+  return lvl <= 0 ? mult + " (Normal)" : mult + " (LVL " + lvl + ")";
+}
+
+/** Options dropdown pour régler la taille active d'aura dans Options. */
+export function buildAuraSizeOptions(unlockedLevel) {
+  const max = clampUpgradeLevel("size", unlockedLevel);
+  const out = [];
+  for (let i = 0; i <= max; i++) {
+    out.push(getAuraSizeLabel(i));
+  }
+  return out;
+}
+
+export function parseAuraSizeOption(label, unlockedLevel) {
+  const opts = buildAuraSizeOptions(unlockedLevel);
+  const idx = opts.indexOf(String(label ?? ""));
+  return idx >= 0 ? idx : clampUpgradeLevel("size", unlockedLevel);
+}
+
+/** Parse l'argument de `/aura size <arg>` parmi les paliers `0..unlockedLevel`. */
+export function parseAuraSizeCommandArg(raw, unlockedLevel) {
+  const maxLevel = getUpgradeMaxLevel("size");
+  const unlocked = clampUpgradeLevel("size", unlockedLevel);
+  const cleaned = String(raw ?? "").trim().toLowerCase();
+  if (!cleaned) return { ok: false, reason: "empty" };
+
+  if (cleaned === "normal" || cleaned === "default" || cleaned === "base" || cleaned === "reset" || cleaned === "off") {
+    return { ok: true, level: 0 };
+  }
+  if (cleaned === "max") {
+    return { ok: true, level: unlocked };
+  }
+
+  for (let i = 0; i <= maxLevel; i++) {
+    if (getAuraSizeLabel(i).toLowerCase() === cleaned) {
+      return i <= unlocked ? { ok: true, level: i } : { ok: false, reason: "locked", requested: i };
+    }
+  }
+
+  const lvlMatch = cleaned.match(/^(?:lvl|level)\s*(\d+)$/);
+  if (lvlMatch) {
+    const n = Number(lvlMatch[1]);
+    if (!Number.isInteger(n) || n < 0 || n > maxLevel) return { ok: false, reason: "invalid" };
+    return n <= unlocked ? { ok: true, level: n } : { ok: false, reason: "locked", requested: n };
+  }
+
+  if (/^\d+$/.test(cleaned)) {
+    const n = Number(cleaned);
+    if (n < 0 || n > maxLevel) return { ok: false, reason: "invalid" };
+    return n <= unlocked ? { ok: true, level: n } : { ok: false, reason: "locked", requested: n };
+  }
+
+  const multMatch = cleaned.match(/^x?(\d+(?:\.\d+)?)$/);
+  if (multMatch) {
+    const num = Number(multMatch[1]);
+    if (!Number.isFinite(num)) return { ok: false, reason: "invalid" };
+    const values = getUpgradeDef("size").values;
+    for (let i = 0; i < values.length; i++) {
+      if (Math.abs(values[i] - num) < 0.005) {
+        return i <= unlocked ? { ok: true, level: i } : { ok: false, reason: "locked", requested: i };
+      }
+    }
+    if (num > values[unlocked]) return { ok: false, reason: "locked" };
+  }
+
+  return { ok: false, reason: "invalid" };
 }
