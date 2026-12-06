@@ -18,7 +18,7 @@
  *   AuraRNG.setNpcPos(key, pos, yaw)     -> place et sauvegarde un PNJ ("sell" | "market")
  *   AuraRNG.getPodium(kind)              -> retourne le top 3 du serveur ("aura" | "rich")
  *   AuraRNG.refreshPodium(kind)          -> rafraîchit les statues des podiums
- *   AuraRNG.getAuraCount()               -> retourne le nombre total d'auras (204)
+ *   AuraRNG.getAuraCount()               -> retourne le nombre total d'auras (270)
  *   AuraRNG.getSellValue(auraName)       -> valeur de vente en Coins
  *   AuraRNG.getBuyValue(auraName)        -> prix d'achat au Market en Coins
  */
