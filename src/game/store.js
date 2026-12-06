@@ -28,6 +28,8 @@ const upgradesCache = new Map();
 const autoSellCapCache = new Map();
 /** Cache mémoire du palier actif d'Aura Size (`0` = Normal x1.0, sinon `1..unlocked`). */
 const auraSizeLevelCache = new Map();
+/** Cache mémoire du filtre chat des drops rares (`true` = caché, `false` = affiché). */
+const hideDropChatCache = new Map();
 /** Cache des préférences en session. */
 const autoRollSet = new Set();
 /** Listeners optionnels appelés pour synchroniser les podiums serveur. */
@@ -364,6 +366,14 @@ export function setUpgradeLevel(playerId, upgradeId, nextLevel) {
       setAuraSizeActiveLevel(playerId, clamped);
     }
   }
+  if (upgradeId === "hidedrops") {
+    if (clamped <= 0) {
+      hideDropChatCache.delete(playerId);
+      removePlayerDb(playerId, DB_KEYS.hideDropChat);
+    } else if (prevUnlocked <= 0) {
+      setDropChatHidden(playerId, true);
+    }
+  }
   return clamped;
 }
 
@@ -441,6 +451,32 @@ export function setAutoSellActiveLevel(playerId, level) {
   autoSellCapCache.set(playerId, clean);
   if (unlocked > 0) writePlayerDb(playerId, DB_KEYS.autoSellCap, clean);
   else removePlayerDb(playerId, DB_KEYS.autoSellCap);
+  return clean;
+}
+
+export function isHideDropsUnlocked(playerId) {
+  return getUpgradeLevel(playerId, "hidedrops") >= 1;
+}
+
+/** Retourne `true` si le joueur masque les annonces chat "<player> got <aura>". */
+export function isDropChatHidden(playerId) {
+  if (!isHideDropsUnlocked(playerId)) return false;
+  if (!hideDropChatCache.has(playerId)) {
+    const raw = readPlayerDb(playerId, DB_KEYS.hideDropChat, 1);
+    hideDropChatCache.set(playerId, raw !== 0 && raw !== "0");
+  }
+  return hideDropChatCache.get(playerId);
+}
+
+export function setDropChatHidden(playerId, hidden) {
+  if (!isHideDropsUnlocked(playerId)) {
+    hideDropChatCache.delete(playerId);
+    removePlayerDb(playerId, DB_KEYS.hideDropChat);
+    return false;
+  }
+  const clean = Boolean(hidden);
+  hideDropChatCache.set(playerId, clean);
+  writePlayerDb(playerId, DB_KEYS.hideDropChat, clean ? 1 : 0);
   return clean;
 }
 
@@ -546,6 +582,8 @@ export function getPlayerStats(playerId) {
     autoSellActive: getAutoSellActiveLevel(playerId),
     auraSizeUnlocked: getUpgradeLevel(playerId, "size"),
     auraSizeActive: getAuraSizeActiveLevel(playerId),
+    hideDropsUnlocked: isHideDropsUnlocked(playerId),
+    dropChatHidden: isDropChatHidden(playerId),
     upgrades: getUpgradeLevels(playerId),
   };
 }
@@ -568,5 +606,6 @@ export function forgetPlayer(playerId) {
   upgradesCache.delete(playerId);
   autoSellCapCache.delete(playerId);
   auraSizeLevelCache.delete(playerId);
+  hideDropChatCache.delete(playerId);
   autoRollSet.delete(playerId);
 }

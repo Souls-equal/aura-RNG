@@ -641,7 +641,7 @@ export function renderUpgradesShop(playerId) {
     const curLabel = def.formatValue(lvl, curVal);
     const nextLabel = isMax ? "MAX" : def.formatValue(lvl + 1, getUpgradeValue(def.id, lvl + 1));
     const affordable = !isMax && balance >= nextCost;
-    const isLockedAutoRoll = def.id === "autoroll" && lvl === 0;
+    const isUnlockTile = (def.id === "autoroll" || def.id === "hidedrops") && lvl === 0;
 
     const desc = [
       t(def.shortDesc + "\n", PALETTE.soft),
@@ -668,6 +668,15 @@ export function renderUpgradesShop(playerId) {
       }
     }
 
+    if (def.id === "hidedrops" && lvl >= 1) {
+      const hidden = store.isDropChatHidden(playerId);
+      desc.push(
+        t("\nDrop messages: ", PALETTE.muted),
+        bold(hidden ? "Hidden" : "Shown", hidden ? def.color : PALETTE.success),
+        t(" (Options)", PALETTE.muted),
+      );
+    }
+
     if (!isMax) {
       desc.push(
         t("\nCost: ", PALETTE.muted),
@@ -682,14 +691,14 @@ export function renderUpgradesShop(playerId) {
       canBuy: !isMax && (useNativeCurrency || affordable),
       isSelected: isMax,
       customTitle: [
-        icon(isLockedAutoRoll ? "fa-solid fa-lock" : def.icon, isLockedAutoRoll ? PALETTE.warn : def.color),
+        icon(isUnlockTile ? "fa-solid fa-lock" : def.icon, isUnlockTile ? PALETTE.warn : def.color),
         bold(" " + def.name + " ", PALETTE.text),
         bold("LVL " + lvl, isMax ? PALETTE.gold : def.color),
       ],
       description: desc,
       buyButtonText: isMax
         ? [icon("fa-solid fa-circle-check", PALETTE.gold), bold(" MAX", PALETTE.gold)]
-        : isLockedAutoRoll
+        : isUnlockTile
           ? "Unlock (" + formatCompact(nextCost) + ")"
           : "Buy (" + formatCompact(nextCost) + ")",
     };
@@ -699,7 +708,7 @@ export function renderUpgradesShop(playerId) {
       spec.cost = nextCost;
     }
 
-    if (isLockedAutoRoll) {
+    if (isUnlockTile) {
       spec.badge = { text: "UNLOCK", type: "new" };
     } else if (isMax) {
       spec.badge = { text: "MAX", type: "lucky" };
@@ -849,6 +858,46 @@ export function renderOptionsShop(playerId) {
       bold(stats.meshFx ? "ON" : "OFF", stats.meshFx ? PALETTE.success : PALETTE.muted),
     ],
     buyButtonText: stats.meshFx ? "Turn Off" : "Turn On",
+  });
+
+  // Messages globaux de drops rares (déblocable via l'amélioration Quiet Chat)
+  const hideDropsCost = getUpgradeCost("hidedrops", 0) || 1_000;
+  const dropMessagesShown = !stats.dropChatHidden;
+  setPlayerItem(playerId, CAT_OPTIONS, "opt_drop_chat", {
+    image: "Book",
+    sortPriority: 890,
+    canBuy: true,
+    isSelected: stats.hideDropsUnlocked && dropMessagesShown,
+    customTitle: [
+      icon(
+        !stats.hideDropsUnlocked
+          ? "fa-solid fa-lock"
+          : dropMessagesShown
+            ? "fa-solid fa-eye"
+            : "fa-solid fa-eye-slash",
+        !stats.hideDropsUnlocked
+          ? PALETTE.warn
+          : dropMessagesShown
+            ? PALETTE.success
+            : "#A5B4FC",
+      ),
+      bold(" Drop Messages", PALETTE.text),
+    ],
+    description: stats.hideDropsUnlocked
+      ? [
+          t("Show \"player got aura\" alerts in chat.\n", PALETTE.soft),
+          t("Now: ", PALETTE.muted),
+          bold(
+            dropMessagesShown ? "ON (Shown)" : "OFF (Hidden)",
+            dropMessagesShown ? PALETTE.success : "#A5B4FC",
+          ),
+        ]
+      : [
+          t("Buy Quiet Chat in the ", PALETTE.warn),
+          bold("Upgrades", PALETTE.gold),
+          t(" shop to hide rare drop alerts (" + formatNumber(hideDropsCost) + " Coins).", PALETTE.warn),
+        ],
+    buyButtonText: !stats.hideDropsUnlocked ? "Locked" : dropMessagesShown ? "Hide" : "Show",
   });
 
   // Déséquiper l'aura
@@ -1158,7 +1207,9 @@ function handleUpgradePurchase(playerId, itemKey, boughtItem) {
     ? t(" (Press F to toggle!)", PALETTE.success)
     : id === "size" && nextLevel === 1
       ? t(" (" + newLabel + " - change in Options!)", def.color)
-      : t(" (" + newLabel + ")", def.color);
+      : id === "hidedrops" && nextLevel === 1
+        ? t(" (Drop messages hidden - toggle in Options!)", def.color)
+        : t(" (" + newLabel + ")", def.color);
 
   sendShopBanner(playerId, [
     icon(def.icon, def.color),
@@ -1246,6 +1297,30 @@ function handleOptionsAction(playerId, itemKey, userInput) {
       bold(next ? "ON" : "OFF", next ? PALETTE.success : PALETTE.muted),
     ]);
     renderOptionsShop(playerId);
+    return;
+  }
+
+  if (itemKey === "opt_drop_chat") {
+    if (!store.isHideDropsUnlocked(playerId)) {
+      const unlockCost = getUpgradeCost("hidedrops", 0) || 1_000;
+      playSound(playerId, "beep", 0.45, 0.8);
+      sendShopBanner(playerId, [
+        icon("fa-solid fa-lock", PALETTE.warn),
+        t(" Buy Quiet Chat in Upgrades first (" + formatNumber(unlockCost) + " Coins)!", PALETTE.warn),
+      ]);
+      renderOptionsShop(playerId);
+      return;
+    }
+    const nextHidden = !store.isDropChatHidden(playerId);
+    store.setDropChatHidden(playerId, nextHidden);
+    const shown = !nextHidden;
+    sendShopBanner(playerId, [
+      icon(shown ? "fa-solid fa-eye" : "fa-solid fa-eye-slash", shown ? PALETTE.success : "#A5B4FC"),
+      t(" Drop Messages: ", PALETTE.soft),
+      bold(shown ? "ON (Shown)" : "OFF (Hidden)", shown ? PALETTE.success : "#A5B4FC"),
+    ]);
+    renderOptionsShop(playerId);
+    renderUpgradesShop(playerId);
     return;
   }
 

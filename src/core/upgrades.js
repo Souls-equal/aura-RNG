@@ -25,6 +25,7 @@ export const UPGRADE_ORDER = [
   "rollspeed",
   "pity",
   "double",
+  "hidedrops",
 ];
 
 /** Paliers vendables par Auto-Sell (LVL 1 = Common -> LVL 7 = Celestial & under).
@@ -52,7 +53,7 @@ function fmtMult(val) {
   return "x" + Number(val).toFixed(2).replace(/\.?0+$/, (m) => (m === ".00" ? ".0" : ""));
 }
 
-/** Définition des 8 améliorations du shop `Upgrades`. */
+/** Définition des 9 améliorations du shop `Upgrades`. */
 export const UPGRADES = [
   {
     id: "autoroll",
@@ -150,6 +151,18 @@ export const UPGRADES = [
     values: [0, 0.06, 0.12, 0.2, 0.28, 0.38],
     costs: [2_500, 15_000, 90_000, 600_000, 4_000_000],
     formatValue: (_lvl, val) => Math.round(val * 100) + "%",
+  },
+  {
+    id: "hidedrops",
+    name: "Quiet Chat",
+    image: "Book",
+    icon: "fa-solid fa-eye-slash",
+    color: "#A5B4FC",
+    sortPriority: 830,
+    shortDesc: "Hide \"player got aura\" alerts in chat (toggle in Options).",
+    values: [0, 1],
+    costs: [1_000],
+    formatValue: (lvl) => (lvl <= 0 ? "Locked" : "Unlocked"),
   },
 ];
 
