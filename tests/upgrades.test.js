@@ -243,7 +243,7 @@ test("E2E Upgrades : Double Roll déclenche un roll bonus gratuit + Lucky Streak
   const h = createWorldHarness({
     customMath: Object.assign(Object.create(Math), {
       random: () => {
-        const v = calls < 150 ? 0.9999 : calls === 150 ? 0.01 : 0.9999;
+        const v = calls < AURAS.length ? 0.9999 : calls === AURAS.length ? 0.01 : 0.9999;
         calls++;
         return v;
       },

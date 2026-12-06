@@ -1,4 +1,4 @@
-/* Validation des 36 formes d'auras 3D animées, couches de rareté automatiques
+/* Validation des 60 formes d'auras 3D animées, couches de rareté automatiques
  * et mise à l'échelle par rareté (`src/game/auraShapes.js`). */
 
 import assert from "node:assert/strict";
@@ -25,8 +25,8 @@ const SNAPSHOT = JSON.parse(
 );
 const texturesSet = new Set(SNAPSHOT.particleTextures);
 
-test("Les 36 formes d'auras émettent des particules valides sur toutes les sous-frames (RGBA, zéro NaN, texture officielle)", () => {
-  assert.equal(REGISTERED_SHAPES.length, 36);
+test("Les 60 formes d'auras émettent des particules valides sur toutes les sous-frames (RGBA, zéro NaN, texture officielle)", () => {
+  assert.equal(REGISTERED_SHAPES.length, 60);
   assert.deepEqual([...REGISTERED_SHAPES].sort(), [...SHAPE_NAMES].sort());
 
   const emitted = [];
@@ -169,8 +169,21 @@ test("Les ornements HeadMesh grandissent fortement et Divine+/Transcendent+ obti
   delete globalThis.api;
 });
 
-test("Les formes orientées (angelWings, seraphimWings, butterflyAura) pivotent selon le regard du joueur", () => {
-  for (const shape of ["angelWings", "seraphimWings", "butterflyAura"]) {
+test("Les formes orientées pivotent selon le regard du joueur", () => {
+  for (const shape of [
+    "angelWings",
+    "seraphimWings",
+    "butterflyAura",
+    "voidThrone",
+    "celestialPhoenix",
+    "valkyrieHalo",
+    "bloodMoonEclipse",
+    "mechExosuit",
+    "sakuraShrine",
+    "infernoDreadlord",
+    "prismButterfly",
+    "starlightHarp",
+  ]) {
     const aura = AURAS.find((a) => a.shape === shape);
     const samples = [];
     for (const dir of [[0, 0, 1], [1, 0, 0]]) {
@@ -192,7 +205,7 @@ test("Les formes orientées (angelWings, seraphimWings, butterflyAura) pivotent 
   }
 });
 
-test("Aucune des 150 auras (même géantes) ne s'enfonce sous le sol et Sovereign culmine au-dessus de 15 blocs", () => {
+test("Aucune des 204 auras (même géantes) ne s'enfonce sous le sol et Sovereign culmine au-dessus de 15 blocs", () => {
   let maxSovereignH = 0;
   for (const aura of AURAS) {
     let minY = Infinity;
