@@ -102,8 +102,8 @@ export const SHOP_CATEGORIES = {
 export const MAX_DIRECT_SELL_TILES = 24;
 
 /** Paramètres des particules d'auras et ornements 3D.
- *  La taille visuelle d'une aura est strictement automatique et proportionnelle
- *  à sa rareté (les joueurs ne peuvent plus la modifier manuellement). */
+ *  La taille de base suit la rareté, multipliée par le niveau actif de
+ *  l'amélioration `Aura Size` (réglable parmi les paliers débloqués). */
 export const AURA_FX_CONFIG = {
   /** Cadence d'émission des formes 3D (chaque tick = 50 ms / 20 Hz, vs 3 ticks avant). */
   emitEveryTicks: 1,
@@ -285,5 +285,6 @@ export const DB_KEYS = {
   autoRoll: "aura_autoroll",
   upgrades: "aura_upgrades_v1",
   autoSellCap: "aura_autosell_cap",
+  auraSizeLevel: "aura_size_level",
   currencyMigrated: "aura_currency_migrated_v1",
 };

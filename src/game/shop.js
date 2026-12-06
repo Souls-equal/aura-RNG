@@ -17,8 +17,8 @@
  *      - Remboursement automatique garanti si l'inventaire est plein.
  *
  *   3. Options ("options") :
- *      - Auto-Roll, Ornements 3D, Unequip, Musique d'ambiance et récapitulatif
- *        Stats / Index de collection (la taille d'aura est automatique selon la rareté).
+ *      - Auto-Roll, Auto-Sell Filter, Aura Size (paliers débloqués), Ornements 3D,
+ *        Unequip, Musique d'ambiance et récapitulatif Stats / Index de collection.
  *
  * Toutes les images de tuiles sont des noms de blocs/items Bloxd vérifiés.
  * Zéro emoji dans les titres, descriptions, badges et messages.
@@ -37,12 +37,15 @@ import { getTierById, getTierMaxChanceExclusive, TIERS } from "../data/tiers.js"
 import { buildQuantityOptions, parseQuantityInput } from "../core/inventory.js";
 import { getAuraBuyValue, getAuraSellValue, getEffectiveSellValue, SELL_FORMULA_LABEL } from "../core/pricing.js";
 import {
+  buildAuraSizeOptions,
   buildAutoSellOptions,
+  getAuraSizeLabel,
   getAutoSellLabel,
   getUpgradeCost,
   getUpgradeDef,
   getUpgradeMaxLevel,
   getUpgradeValue,
+  parseAuraSizeOption,
   parseAutoSellOption,
   UPGRADES,
 } from "../core/upgrades.js";
@@ -652,6 +655,19 @@ export function renderUpgradesShop(playerId) {
       progressBar(lvl / Math.max(1, maxLvl), def.color, PALETTE.goldStrong),
     ];
 
+    if (def.id === "size" && lvl >= 1) {
+      const activeSizeLvl = store.getAuraSizeActiveLevel(playerId);
+      if (activeSizeLvl !== lvl) {
+        desc.push(
+          t("\nActive: ", PALETTE.muted),
+          bold(getAuraSizeLabel(activeSizeLvl), def.color),
+          t(" (Options)", PALETTE.muted),
+        );
+      } else if (isMax) {
+        desc.push(t("\nChange size anytime in Options.", PALETTE.muted));
+      }
+    }
+
     if (!isMax) {
       desc.push(
         t("\nCost: ", PALETTE.muted),
@@ -785,6 +801,39 @@ export function renderOptionsShop(playerId) {
     });
   } else {
     hidePlayerItem(playerId, CAT_OPTIONS, "opt_autosell");
+  }
+
+  // Aura Size selector (visible/réglable dès que le joueur a acheté Aura Size LVL 1+)
+  if (stats.auraSizeUnlocked >= 1) {
+    const sizeOpts = buildAuraSizeOptions(stats.auraSizeUnlocked);
+    const activeSizeLabel = getAuraSizeLabel(stats.auraSizeActive);
+    const sizeColor = "#C4B5FD";
+    setPlayerItem(playerId, CAT_OPTIONS, "opt_size", {
+      image: "Beacon",
+      sortPriority: 905,
+      canBuy: true,
+      isSelected: stats.auraSizeActive > 0,
+      customTitle: [
+        icon("fa-solid fa-expand", stats.auraSizeActive > 0 ? sizeColor : PALETTE.muted),
+        bold(" Aura Size", PALETTE.text),
+      ],
+      description: [
+        t("Pick any Aura Size level you unlocked.\n", PALETTE.soft),
+        t("Now: ", PALETTE.muted),
+        bold(activeSizeLabel, stats.auraSizeActive > 0 ? sizeColor : PALETTE.muted),
+        t("  |  Max: ", PALETTE.muted),
+        bold("LVL " + stats.auraSizeUnlocked, PALETTE.gold),
+      ],
+      userInput: {
+        type: "dropdown",
+        dropdownOptions: sizeOpts,
+        initialValue: activeSizeLabel,
+        autoSubmit: false,
+      },
+      buyButtonText: "Set",
+    });
+  } else {
+    hidePlayerItem(playerId, CAT_OPTIONS, "opt_size");
   }
 
   // Ornements 3D (Epic+)
@@ -1107,7 +1156,9 @@ function handleUpgradePurchase(playerId, itemKey, boughtItem) {
 
   const extraNote = id === "autoroll" && nextLevel === 1
     ? t(" (Press F to toggle!)", PALETTE.success)
-    : t(" (" + newLabel + ")", def.color);
+    : id === "size" && nextLevel === 1
+      ? t(" (" + newLabel + " - change in Options!)", def.color)
+      : t(" (" + newLabel + ")", def.color);
 
   sendShopBanner(playerId, [
     icon(def.icon, def.color),
@@ -1165,6 +1216,23 @@ function handleOptionsAction(playerId, itemKey, userInput) {
       bold(label, applied > 0 ? PALETTE.gold : PALETTE.muted),
     ]);
     renderOptionsShop(playerId);
+    return;
+  }
+
+  if (itemKey === "opt_size") {
+    const unlocked = store.getUpgradeLevel(playerId, "size");
+    if (unlocked <= 0) return;
+    const picked = parseAuraSizeOption(userInput, unlocked);
+    const applied = store.setAuraSizeActiveLevel(playerId, picked);
+    const label = getAuraSizeLabel(applied);
+    if (hooks.onAuraVisualsRefresh) hooks.onAuraVisualsRefresh(playerId);
+    sendShopBanner(playerId, [
+      icon("fa-solid fa-expand", applied > 0 ? "#C4B5FD" : PALETTE.muted),
+      t(" Aura Size: ", PALETTE.soft),
+      bold(label, applied > 0 ? "#C4B5FD" : PALETTE.muted),
+    ]);
+    renderOptionsShop(playerId);
+    renderUpgradesShop(playerId);
     return;
   }
 

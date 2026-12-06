@@ -3,17 +3,22 @@ import assert from "node:assert/strict";
 import { AURAS, getAuraByName } from "../src/data/auras.js";
 import { getAuraBuyValue, getAuraSellValue, getEffectiveSellValue } from "../src/core/pricing.js";
 import {
+  buildAuraSizeOptions,
   buildAutoSellOptions,
+  getAuraSizeLabel,
   getUpgradeCost,
   getUpgradeMaxLevel,
   getUpgradeValue,
   packUpgradeLevels,
+  parseAuraSizeCommandArg,
+  parseAuraSizeOption,
   parseAutoSellOption,
   shouldAutoSellAura,
   unpackUpgradeLevels,
   UPGRADE_ORDER,
   UPGRADES,
 } from "../src/core/upgrades.js";
+import { DB_KEYS } from "../src/config.js";
 import { renderAuraFrame } from "../src/game/auraShapes.js";
 import { createWorldHarness, extractText, MAX_SHOP_ARG_BYTES } from "./support/harness.js";
 
@@ -260,4 +265,138 @@ test("E2E Upgrades : Double Roll déclenche un roll bonus gratuit + Lucky Streak
   h.stepTicks(1);
   assert.equal(h.api.getPlayerDbValue("p1", "aura_total_rolls"), 2, "Double Roll doit accorder un 2e roll gratuit");
   assert.match(plainText(h.players.get("p1").clientOptions.get("middleTextLower")), /2x BONUS/);
+});
+
+test("Helpers Aura Size : libellés, options dropdown et parsing /aura size", () => {
+  assert.equal(getAuraSizeLabel(0), "x1.0 (Normal)");
+  assert.equal(getAuraSizeLabel(1), "x1.12 (LVL 1)");
+  assert.equal(getAuraSizeLabel(5), "x1.6 (LVL 5)");
+
+  const opts2 = buildAuraSizeOptions(2);
+  assert.deepEqual(opts2, ["x1.0 (Normal)", "x1.12 (LVL 1)", "x1.24 (LVL 2)"]);
+  assert.equal(parseAuraSizeOption("x1.0 (Normal)", 2), 0);
+  assert.equal(parseAuraSizeOption("x1.12 (LVL 1)", 2), 1);
+  assert.equal(parseAuraSizeOption("x1.6 (LVL 5)", 2), 2); // hors palier -> repli max débloqué
+
+  assert.deepEqual(parseAuraSizeCommandArg("normal", 2), { ok: true, level: 0 });
+  assert.deepEqual(parseAuraSizeCommandArg("reset", 2), { ok: true, level: 0 });
+  assert.deepEqual(parseAuraSizeCommandArg("max", 2), { ok: true, level: 2 });
+  assert.deepEqual(parseAuraSizeCommandArg("1", 2), { ok: true, level: 1 });
+  assert.deepEqual(parseAuraSizeCommandArg("lvl 2", 2), { ok: true, level: 2 });
+  assert.deepEqual(parseAuraSizeCommandArg("x1.0", 2), { ok: true, level: 0 });
+  assert.deepEqual(parseAuraSizeCommandArg("x1.12", 2), { ok: true, level: 1 });
+  assert.deepEqual(parseAuraSizeCommandArg("1.24", 2), { ok: true, level: 2 });
+  assert.deepEqual(parseAuraSizeCommandArg("x1.12 (LVL 1)", 2), { ok: true, level: 1 });
+  assert.deepEqual(parseAuraSizeCommandArg("3", 2), { ok: false, reason: "locked", requested: 3 });
+  assert.deepEqual(parseAuraSizeCommandArg("x1.6", 2), { ok: false, reason: "locked", requested: 5 });
+  assert.deepEqual(parseAuraSizeCommandArg("x2.5", 2), { ok: false, reason: "locked" });
+  assert.deepEqual(parseAuraSizeCommandArg("abc", 2), { ok: false, reason: "invalid" });
+  assert.deepEqual(parseAuraSizeCommandArg("99", 2), { ok: false, reason: "invalid" });
+});
+
+test("E2E Upgrades : sélecteur Aura Size (Options + /aura size), redimensionnement visuel et persistance", () => {
+  const h = createWorldHarness({ ownerDbId: "db-p1" });
+  h.addPlayer("p1", { dbId: "db-p1", name: "Nova" });
+  const p = h.players.get("p1");
+
+  // Donne & équipe Nebula (Legendary -> HeadMesh + anneau ParticleEmitter)
+  h.context.playerCommand("p1", "/aura give Nebula 1");
+  h.context.playerCommand("p1", "/aura money 1000000");
+  p.selectedSlot = 0;
+  p.crouching = true;
+  h.context.onPlayerClick("p1", false, 0, 0, 0, "Air", null);
+  p.crouching = false;
+
+  const getHeadSize = () => h.players.get("p1").attachments.get("HeadMesh")?.opts?.size || 0;
+  const getRingWidth = () => {
+    for (const ent of h.entities.values()) {
+      if (ent.type === "ParticleEmitter") return ent.opts.width;
+    }
+    return 0;
+  };
+  const baseHead = getHeadSize();
+  const baseRing = getRingWidth();
+  assert.ok(baseHead > 0 && baseRing > 0, "Nebula doit attacher HeadMesh et anneau ParticleEmitter");
+
+  // LVL 0 : la tuile `opt_size` est cachée et `/aura size 1` ne modifie rien
+  assert.equal(h.getShopItems("p1", "options").has("opt_size"), false);
+  assert.equal(h.context.playerCommand("p1", "/aura size 1"), true);
+  assert.equal(h.api.getPlayerDbValue("p1", DB_KEYS.auraSizeLevel), null);
+
+  // Achète Aura Size LVL 1 puis LVL 2 (x1.24)
+  h.buyShopItem("p1", "upgrades", "upg_size");
+  h.buyShopItem("p1", "upgrades", "upg_size");
+  assert.equal(h.api.getPlayerDbValue("p1", DB_KEYS.auraSizeLevel), 2);
+  const lvl2Head = getHeadSize();
+  const lvl2Ring = getRingWidth();
+  assert.ok(lvl2Head > baseHead && lvl2Ring > baseRing, "Aura Size LVL 2 doit agrandir les ornements 3D");
+
+  const optTile = h.getShopItems("p1", "options").get("opt_size");
+  assert.ok(optTile, "`opt_size` doit apparaître dans Options dès LVL 1+");
+  assert.deepEqual(optTile.userInput.dropdownOptions, ["x1.0 (Normal)", "x1.12 (LVL 1)", "x1.24 (LVL 2)"]);
+  assert.equal(optTile.userInput.initialValue, "x1.24 (LVL 2)");
+
+  // Vérifie le budget CustomTextStyling sur `opt_size`
+  assert.ok(Buffer.byteLength(JSON.stringify(optTile.description), "utf8") <= MAX_SHOP_ARG_BYTES);
+
+  // Réduit la taille à `x1.0 (Normal)` via le dropdown Options
+  h.buyShopItem("p1", "options", "opt_size", "x1.0 (Normal)");
+  assert.equal(h.api.getPlayerDbValue("p1", DB_KEYS.auraSizeLevel), 0);
+  assert.equal(getHeadSize(), baseHead, "HeadMesh doit revenir à la taille de base x1.0");
+  assert.equal(getRingWidth(), baseRing, "Anneau ParticleEmitter doit revenir à la taille de base x1.0");
+  assert.match(
+    plainText(h.getShopItems("p1", "upgrades").get("upg_size").description),
+    /Active: x1\.0 \(Normal\)/,
+  );
+
+  // Mesure le rayon réel de particules entre LVL 0 et LVL 2 en tick de jeu
+  const measureTickRadius = () => {
+    h.particles.length = 0;
+    h.stepTicks(1);
+    assert.ok(h.particles.length > 0);
+    return Math.max(...h.particles.map((pt) => Math.hypot(pt.pos1[0], pt.pos1[2])));
+  };
+  const radiusNormal = measureTickRadius();
+
+  // Change via `/aura size x1.12` (LVL 1) puis tente un niveau non débloqué (`/aura size 4`)
+  assert.equal(h.context.playerCommand("p1", "/aura size x1.12"), true);
+  assert.equal(h.api.getPlayerDbValue("p1", DB_KEYS.auraSizeLevel), 1);
+  assert.ok(getRingWidth() > baseRing && getRingWidth() < lvl2Ring);
+
+  assert.equal(h.context.playerCommand("p1", "/aura size 4"), true);
+  assert.equal(h.api.getPlayerDbValue("p1", DB_KEYS.auraSizeLevel), 1, "Un palier non débloqué doit être refusé");
+
+  // Persistance après déconnexion / reconnexion
+  h.removePlayer("p1");
+  h.addPlayer("p1", { dbId: "db-p1", name: "Nova" });
+  const optAfterReload = h.getShopItems("p1", "options").get("opt_size");
+  assert.equal(optAfterReload.userInput.initialValue, "x1.12 (LVL 1)");
+  assert.ok(getRingWidth() > baseRing && getRingWidth() < lvl2Ring);
+
+  // `/aura size max` remet au max débloqué (LVL 2) et agrandit les particules
+  assert.equal(h.context.playerCommand("p1", "/aura size max"), true);
+  assert.equal(h.api.getPlayerDbValue("p1", DB_KEYS.auraSizeLevel), 2);
+  const radiusMax = measureTickRadius();
+  assert.ok(radiusMax > radiusNormal, "Le rayon des particules doit grandir entre Normal et LVL 2");
+
+  // Acheter LVL 3 active automatiquement LVL 3 et étend le dropdown
+  h.buyShopItem("p1", "options", "opt_size", "x1.0 (Normal)");
+  h.buyShopItem("p1", "upgrades", "upg_size");
+  assert.equal(h.api.getPlayerDbValue("p1", DB_KEYS.auraSizeLevel), 3);
+  assert.equal(h.getShopItems("p1", "options").get("opt_size").userInput.dropdownOptions.length, 4);
+
+  // Rétrocompatibilité : un joueur ayant déjà `size: 4` sans `aura_size_level` démarre à LVL 4
+  const legacyLevels = packUpgradeLevels({ size: 4 });
+  h.addPlayer("p2", { dbId: "db-p2", name: "Legacy", join: false });
+  h.api.setPlayerDbValue("p2", DB_KEYS.upgrades, legacyLevels);
+  h.context.onPlayerJoin("p2");
+  const legacyOpt = h.getShopItems("p2", "options").get("opt_size");
+  assert.ok(legacyOpt);
+  assert.equal(legacyOpt.userInput.initialValue, "x1.48 (LVL 4)");
+
+  // Vérifie `/aura size` sans argument (informatif) et alias `/aura scale normal`
+  assert.equal(h.context.playerCommand("p2", "/aura size"), true);
+  assert.equal(h.context.playerCommand("p2", "/aura scale normal"), true);
+  assert.equal(h.api.getPlayerDbValue("p2", DB_KEYS.auraSizeLevel), 0);
+  assert.deepEqual(h.logs, []);
 });

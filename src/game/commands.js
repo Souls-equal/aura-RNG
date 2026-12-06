@@ -9,6 +9,7 @@ import { PALETTE, PODIUM_CONFIG } from "../config.js";
 import { AURAS, getAuraByName } from "../data/auras.js";
 import { getEventByName } from "../data/events.js";
 import { getAuraBuyValue, getAuraSellValue } from "../core/pricing.js";
+import { getAuraSizeLabel, parseAuraSizeCommandArg } from "../core/upgrades.js";
 import { formatChance, formatCompact, formatDuration, formatNumber } from "../utils/format.js";
 import { hasApi, isOwner } from "../utils/safe.js";
 import { bold, divider, icon, sendChat, sendError, sendInfo, sendSuccess, sep, t } from "../utils/text.js";
@@ -32,7 +33,8 @@ function showHelp(playerId, owner) {
     bold("/aura options\n", PALETTE.brand),
     bold("/aura auto", PALETTE.success), t(" - Auto-Roll on/off\n", PALETTE.soft),
     bold("/aura equip", PALETTE.text), t(" / ", PALETTE.divider),
-    bold("unequip", PALETTE.text), t(" - Wear / take off aura\n", PALETTE.soft),
+    bold("unequip", PALETTE.text), t(" / ", PALETTE.divider),
+    bold("size", PALETTE.text), t(" - Aura actions\n", PALETTE.soft),
     bold("/aura stats", PALETTE.text), t(" | ", PALETTE.divider),
     bold("/aura podium", PALETTE.gold), t(" | ", PALETTE.divider),
     bold("/aura price <name>\n", PALETTE.text),
@@ -125,7 +127,53 @@ export function handlePlayerCommand(playerId, rawCommand) {
   }
 
   if (sub === "scale" || sub === "size") {
-    sendInfo(playerId, [t("Rarer auras are bigger! Buy Aura Size in Upgrades to grow more.", PALETTE.soft)]);
+    const unlocked = store.getUpgradeLevel(playerId, "size");
+    if (unlocked <= 0) {
+      sendInfo(playerId, [t("Rarer auras are bigger! Buy Aura Size in Upgrades to unlock custom sizes.", PALETTE.soft)]);
+      return true;
+    }
+    if (!rest) {
+      const active = store.getAuraSizeActiveLevel(playerId);
+      sendInfo(playerId, [
+        t("Aura Size: ", PALETTE.soft),
+        bold(getAuraSizeLabel(active), active > 0 ? "#C4B5FD" : PALETTE.muted),
+        t(" (unlocked: LVL 0-" + unlocked + "). Use ", PALETTE.soft),
+        bold("/aura size <0-" + unlocked + "|normal|max>", PALETTE.brand),
+        t(" or Options.", PALETTE.soft),
+      ]);
+      return true;
+    }
+    const parsed = parseAuraSizeCommandArg(rest, unlocked);
+    if (!parsed.ok) {
+      if (parsed.reason === "locked") {
+        sendError(playerId, [
+          t("Size not unlocked yet! Your max is ", PALETTE.warn),
+          bold(getAuraSizeLabel(unlocked), PALETTE.gold),
+          t(". Buy more Aura Size in Upgrades.", PALETTE.warn),
+        ]);
+      } else {
+        sendError(playerId, [
+          t("Pick a level from ", PALETTE.warn),
+          bold("0-" + unlocked, PALETTE.gold),
+          t(", ", PALETTE.warn),
+          bold("normal", PALETTE.gold),
+          t(", ", PALETTE.warn),
+          bold("max", PALETTE.gold),
+          t(", or an unlocked multiplier (ex. x1.12).", PALETTE.warn),
+        ]);
+      }
+      return true;
+    }
+    const applied = store.setAuraSizeActiveLevel(playerId, parsed.level);
+    rolls.refreshPlayerVisuals(playerId);
+    shop.renderOptionsShop(playerId);
+    shop.renderUpgradesShop(playerId);
+    sendSuccess(playerId, [
+      icon("fa-solid fa-expand", applied > 0 ? "#C4B5FD" : PALETTE.muted),
+      t(" Aura Size set to ", PALETTE.success),
+      bold(getAuraSizeLabel(applied), applied > 0 ? "#C4B5FD" : PALETTE.muted),
+      t(".", PALETTE.success),
+    ]);
     return true;
   }
 
