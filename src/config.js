@@ -208,7 +208,8 @@ export const PODIUM_CONFIG = {
     dbKey: "aura_podium_top_v1",
     yawKey: "aura_podium_yaw",
     markerPrefix: "AuraRNGPodium:",
-    defaultYaw: Math.PI,
+    /** Aligné sur X (`z = 1087`) : tourné de 180° (de `Math.PI` à `0`). */
+    defaultYaw: 0,
     slots: [
       { position: [1123, 1016, 1087], rank: "1st", label: "GOLD", color: PODIUM_COLORS.gold },
       { position: [1121, 1015, 1087], rank: "2nd", label: "SILVER", color: PODIUM_COLORS.silver },
