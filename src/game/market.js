@@ -1,7 +1,7 @@
 /* Gestionnaire du shop périodique (`Aura Market`).
  *
  * Vend exactement 6 auras à la fois, tirées de façon TOTALEMENT aléatoire
- * (tirage uniforme sans remise parmi l'ensemble des 204 auras) à chaque
+ * (tirage uniforme sans remise parmi l'ensemble des 270 auras) à chaque
  * rotation périodique. Le stock, le numéro de rotation et le compte à rebours
  * sont persistés dans `LobbyDb` pour survivre aux redémarrages de lobby.
  */

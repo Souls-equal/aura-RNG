@@ -1,4 +1,4 @@
-/* Validation des 60 formes d'auras 3D animées, couches de rareté automatiques
+/* Validation des 80 formes d'auras 3D animées, couches de rareté automatiques
  * et mise à l'échelle par rareté (`src/game/auraShapes.js`). */
 
 import assert from "node:assert/strict";
@@ -25,8 +25,8 @@ const SNAPSHOT = JSON.parse(
 );
 const texturesSet = new Set(SNAPSHOT.particleTextures);
 
-test("Les 60 formes d'auras émettent des particules valides sur toutes les sous-frames (RGBA, zéro NaN, texture officielle)", () => {
-  assert.equal(REGISTERED_SHAPES.length, 60);
+test("Les 80 formes d'auras émettent des particules valides sur toutes les sous-frames (RGBA, zéro NaN, texture officielle)", () => {
+  assert.equal(REGISTERED_SHAPES.length, 80);
   assert.deepEqual([...REGISTERED_SHAPES].sort(), [...SHAPE_NAMES].sort());
 
   const emitted = [];
@@ -183,6 +183,18 @@ test("Les formes orientées pivotent selon le regard du joueur", () => {
     "infernoDreadlord",
     "prismButterfly",
     "starlightHarp",
+    "floatingKatana",
+    "kitsuneTails",
+    "crescentMoon",
+    "crystalHeart",
+    "samuraiTorii",
+    "reaperScythe",
+    "runeGrimoire",
+    "fairyWings",
+    "tridentTempest",
+    "raijinDrums",
+    "ophanimEye",
+    "solarChariot",
   ]) {
     const aura = AURAS.find((a) => a.shape === shape);
     const samples = [];
@@ -205,7 +217,7 @@ test("Les formes orientées pivotent selon le regard du joueur", () => {
   }
 });
 
-test("Aucune des 204 auras (même géantes) ne s'enfonce sous le sol et Sovereign culmine au-dessus de 15 blocs", () => {
+test("Aucune des 270 auras (même géantes) ne s'enfonce sous le sol et Sovereign culmine au-dessus de 15 blocs", () => {
   let maxSovereignH = 0;
   for (const aura of AURAS) {
     let minY = Infinity;

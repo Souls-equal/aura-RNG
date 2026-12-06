@@ -1,4 +1,4 @@
-/* Tests des 204 auras, compatibilité des 58 auras originales, pricing et parsing d'items. */
+/* Tests des 270 auras, compatibilité des 58 auras originales, pricing et parsing d'items. */
 
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -17,12 +17,12 @@ const LEGACY_58_AURAS = [
   "Transcendent", "Jackpot", "Eternal", "Origin", "Omnipotent", "Miracle", "Genesis", "Infinity",
 ];
 
-test("Catalogue contient 204 auras uniques, toutes valides et triées par rareté croissante", () => {
-  assert.equal(AURAS.length, 204);
+test("Catalogue contient 270 auras uniques, toutes valides et triées par rareté croissante", () => {
+  assert.equal(AURAS.length, 270);
   const names = new Set();
   const shapesSet = new Set(SHAPE_NAMES);
   const validTiers = new Set(TIERS.map((t) => t.id));
-  assert.equal(SHAPE_NAMES.length, 60);
+  assert.equal(SHAPE_NAMES.length, 80);
 
   for (let i = 0; i < AURAS.length; i++) {
     const a = AURAS[i];
@@ -55,7 +55,7 @@ test("Les 58 auras originales sont toutes préservées (et Eternity n'utilise pl
   assert.equal(eternity.block, "Darkstone");
 });
 
-test("Chacune des 60 formes 3D est utilisée par au moins 2 auras", () => {
+test("Chacune des 80 formes 3D est utilisée par au moins 2 auras", () => {
   const counts = new Map(SHAPE_NAMES.map((s) => [s, 0]));
   for (const aura of AURAS) counts.set(aura.shape, (counts.get(aura.shape) || 0) + 1);
   for (const [shape, count] of counts.entries()) {

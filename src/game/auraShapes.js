@@ -1,4 +1,4 @@
-/* Moteur de formes 3D d'auras — 60 formes animées + couches de rareté automatiques
+/* Moteur de formes 3D d'auras — 80 formes animées + couches de rareté automatiques
  * + ornements Mesh (`HeadMesh` & doubles anneaux `ParticleEmitter`).
  *
  * Inspirations géométriques & rendu net : `EPICOO00000/Bloxd-Particle-studio`
@@ -326,7 +326,7 @@ function scaledCount(base, density, min = 2) {
 }
 
 // =========================================================================
-// 60 FORMES 3D ANIMÉES (22 historiques + 14 géométriques + 24 spéciales)
+// 80 FORMES 3D ANIMÉES (22 historiques + 14 géométriques + 24 spéciales + 20 sculpturales)
 // =========================================================================
 
 const SHAPES = {
@@ -2491,6 +2491,1196 @@ const SHAPES = {
       count: 2,
       texture: "glint",
       blend: 2,
+      gradient: ctx.coreGradient,
+    });
+  },
+
+  // =========================================================================
+  // 20 NOUVELLES FORMES 3D SCULPTURALES (61 -> 80)
+  // =========================================================================
+
+  /** 61. Katanas Croisés (orientée) : 2 lames courbes en X dans le dos + garde tsuba + arc de coupe. */
+  floatingKatana(ctx) {
+    const basis = getPlayerBasis(ctx.playerId, ctx.t * 0.35);
+    const back = -0.58 * Math.max(0.85, ctx.s * 0.72);
+    const span = 1.05 * Math.max(0.85, ctx.s);
+    const cy = ctx.py + 1.38 + 0.42 * ctx.s;
+    const bob = Math.sin(ctx.t * 2.4) * 0.08;
+    const toW = (lx, ly, lz) => [
+      ctx.px + basis.rx * lx + basis.fx * (back + lz),
+      Math.max(ctx.py + 0.14, cy + ly + bob),
+      ctx.pz + basis.rz * lx + basis.fz * (back + lz),
+    ];
+
+    // Alterne lame gauche / droite par frame (toutes deux visibles en continu grâce à la rémanence)
+    const side = ctx.frame % 2 === 0 ? 1 : -1;
+    // Poignée (tsuka)
+    emitSegment(ctx, toW(-side * span * 0.88, -span * 0.68, 0), toW(-side * span * 0.56, -span * 0.38, 0), 3, {
+      includeEnd: true,
+      size: 0.19,
+      life: 0.82,
+      gradient: ctx.altGradient,
+    });
+    // Garde (tsuba) dorée/contrastée
+    emitSegment(ctx, toW(-side * span * 0.68, -span * 0.24, 0), toW(-side * span * 0.42, -span * 0.5, 0), 3, {
+      includeEnd: true,
+      size: 0.22,
+      life: 0.82,
+      texture: "glint",
+      gradient: ctx.coreGradient,
+    });
+    // Lame courbée vers le haut (sori)
+    emitArc(
+      ctx,
+      toW(-side * span * 0.52, -span * 0.34, 0),
+      toW(side * span * 0.22, span * 0.18, -0.08),
+      toW(side * span * 0.98, span * 0.86, 0),
+      8,
+      {
+        includeEnd: true,
+        size: 0.22,
+        life: 0.86,
+        texture: ctx.aura.particle,
+        gradient: ctx.gradient,
+      },
+    );
+    // Arc de coupe (slash) dynamique
+    const sl = (ctx.t * 1.9) % TAU;
+    const sr = 1.25 * Math.max(0.85, ctx.s);
+    const s0 = toW(-sr * 0.85, Math.sin(sl) * 0.35 * ctx.s, 0.55 * ctx.s);
+    const s1 = toW(0, Math.cos(sl) * 0.42 * ctx.s + 0.15, 1.05 * ctx.s);
+    const s2 = toW(sr * 0.85, -Math.sin(sl) * 0.35 * ctx.s, 0.45 * ctx.s);
+    emitArc(ctx, s0, s1, s2, 5, {
+      includeEnd: true,
+      size: 0.18,
+      life: 0.62,
+      texture: ctx.aura.accentParticle,
+      gradient: ctx.coreGradient,
+    });
+    emitFlatRing(ctx, 1.15 * Math.max(0.8, ctx.s), 0.12, 12, ctx.t * 0.85, {
+      stride: 2,
+      phase: ctx.frame,
+      size: 0.16,
+      life: 0.78,
+      gradient: ctx.altGradient,
+    });
+  },
+
+  /** 62. Queues de Kitsune (orientée) : 5 queues ondulantes en éventail + feux-follets aux pointes. */
+  kitsuneTails(ctx) {
+    const basis = getPlayerBasis(ctx.playerId, ctx.t * 0.3);
+    const scale = Math.max(0.85, ctx.s);
+    const rootY = ctx.py + 0.72 + 0.14 * scale;
+    const rootX = ctx.px - basis.fx * (0.34 * scale);
+    const rootZ = ctx.pz - basis.fz * (0.34 * scale);
+    const angles = [-1.05, -0.52, 0, 0.52, 1.05];
+    const startIdx = ctx.frame % 2;
+
+    for (let i = startIdx; i < 5; i += 2) {
+      const spread = angles[i];
+      const sway = Math.sin(ctx.t * 3.1 + i * 1.1) * 0.22 * scale;
+      const lift = (1 - Math.abs(spread) * 0.28) * (1.35 * scale);
+      const len = (1.55 - Math.abs(spread) * 0.12) * scale;
+      const dx = Math.sin(spread);
+      const dz = -Math.cos(spread);
+      const wx = basis.rx * dx + basis.fx * dz;
+      const wz = basis.rz * dx + basis.fz * dz;
+      const perpX = basis.rx * (-dz) + basis.fx * dx;
+      const perpZ = basis.rz * (-dz) + basis.fz * dx;
+
+      const p0 = [rootX, rootY, rootZ];
+      const p1 = [
+        rootX + wx * (len * 0.55) + perpX * sway,
+        Math.max(ctx.py + 0.2, rootY + lift * 0.28),
+        rootZ + wz * (len * 0.55) + perpZ * sway,
+      ];
+      const p2 = [
+        rootX + wx * len - perpX * (sway * 0.65),
+        Math.max(ctx.py + 0.3, rootY + lift),
+        rootZ + wz * len - perpZ * (sway * 0.65),
+      ];
+      emitArc(ctx, p0, p1, p2, 6, {
+        includeEnd: true,
+        size: 0.25,
+        life: 0.84,
+        gradient: i === 2 ? ctx.altGradient : ctx.gradient,
+      });
+      // Feu-follet (kitsunebi) lumineux au bout de chaque queue
+      emitPoint(ctx, p2[0], p2[1] + 0.16 * scale, p2[2], {
+        size: 0.3,
+        life: 0.68,
+        speed: 0.45,
+        texture: ctx.aura.accentParticle,
+        blend: 2,
+        gradient: ctx.coreGradient,
+      });
+    }
+    emitFlatRing(ctx, 1.08 * scale, 0.12, 12, -ctx.t * 0.7, {
+      stride: 2,
+      phase: ctx.frame,
+      size: 0.15,
+      life: 0.76,
+      gradient: ctx.altGradient,
+    });
+  },
+
+  /** 63. Croissant de Lune (orientée) : double arc net formant un croissant dorsal + étoiles pendules. */
+  crescentMoon(ctx) {
+    const basis = getPlayerBasis(ctx.playerId, ctx.t * 0.28);
+    const scale = Math.max(0.85, ctx.s);
+    const back = -0.68 * Math.max(0.85, ctx.s * 0.75);
+    const r = 1.28 * scale;
+    const cy = ctx.py + 1.68 + 0.55 * scale;
+    const tilt = Math.sin(ctx.t * 1.4) * 0.14;
+    const ct = Math.cos(tilt);
+    const st = Math.sin(tilt);
+    const toW = (lx, ly) => {
+      const rx = lx * ct - ly * st;
+      const ry = lx * st + ly * ct;
+      return [
+        ctx.px + basis.rx * rx + basis.fx * back,
+        Math.max(ctx.py + 0.16, cy + ry),
+        ctx.pz + basis.rz * rx + basis.fz * back,
+      ];
+    };
+
+    const steps = 16;
+    const startA = -Math.PI * 0.72;
+    const endA = Math.PI * 0.72;
+    // Arc extérieur (entrelacé sur 2 frames)
+    for (let i = ctx.frame % 2; i <= steps; i += 2) {
+      const a = startA + (i / steps) * (endA - startA);
+      const p = toW(Math.cos(a) * r - 0.18 * scale, Math.sin(a) * r);
+      emitCrisp(ctx, p[0], p[1], p[2], {
+        size: 0.24,
+        life: 0.86,
+        gradient: ctx.gradient,
+      });
+    }
+    // Arc intérieur décalé -> dessine les 2 pointes effilées du croissant
+    const rIn = r * 0.82;
+    const shiftX = r * 0.36;
+    for (let i = (ctx.frame + 1) % 2; i <= steps - 2; i += 2) {
+      const a = startA * 0.84 + (i / (steps - 2)) * (endA * 1.68);
+      const p = toW(Math.cos(a) * rIn - shiftX, Math.sin(a) * rIn);
+      emitCrisp(ctx, p[0], p[1], p[2], {
+        size: 0.2,
+        life: 0.86,
+        texture: ctx.aura.accentParticle,
+        gradient: ctx.coreGradient,
+      });
+    }
+    // 2 étoiles suspendues aux cornes du croissant
+    for (let k = 0; k < 2; k++) {
+      const tipA = k === 0 ? endA : startA;
+      const tp = toW(Math.cos(tipA) * r - 0.18 * scale, Math.sin(tipA) * r);
+      const drop = (k === 0 ? 0.42 : 0.24) * scale + Math.sin(ctx.t * 3.2 + k) * 0.08;
+      emitPoint(ctx, tp[0], Math.max(ctx.py + 0.2, tp[1] - drop), tp[2], {
+        size: 0.26,
+        life: 0.68,
+        speed: 0.2,
+        texture: "glint",
+        blend: 2,
+        gradient: ctx.coreGradient,
+      });
+    }
+    emitFlatRing(ctx, 1.12 * scale, 0.12, 12, ctx.t * 0.55, {
+      stride: 2,
+      phase: ctx.frame,
+      size: 0.16,
+      life: 0.78,
+      gradient: ctx.altGradient,
+    });
+  },
+
+  /** 64. Cœur Cristallin (orientée) : cœur 3D paramétrique battant dans le dos + étincelles. */
+  crystalHeart(ctx) {
+    const basis = getPlayerBasis(ctx.playerId, ctx.t * 0.3);
+    const scale = Math.max(0.85, ctx.s);
+    const pulse = 1 + 0.09 * Math.pow(Math.max(0, Math.sin(ctx.t * 4.2)), 4);
+    const k = 0.072 * scale * pulse;
+    const back = -0.66 * Math.max(0.85, ctx.s * 0.72);
+    const cy = ctx.py + 1.56 + 0.45 * scale;
+    const total = 24;
+
+    for (let i = ctx.frame % 2; i < total; i += 2) {
+      const u = (i / total) * TAU;
+      const su = Math.sin(u);
+      const hx = 16 * su * su * su * k;
+      const hy = (13 * Math.cos(u) - 5 * Math.cos(2 * u) - 2 * Math.cos(3 * u) - Math.cos(4 * u)) * k;
+      emitCrisp(
+        ctx,
+        ctx.px + basis.rx * hx + basis.fx * back,
+        Math.max(ctx.py + 0.16, cy + hy),
+        ctx.pz + basis.rz * hx + basis.fz * back,
+        {
+          size: 0.23,
+          life: 0.86,
+          texture: i % 4 === 0 ? ctx.aura.accentParticle : ctx.aura.particle,
+          gradient: i % 4 === 0 ? ctx.coreGradient : ctx.gradient,
+        },
+      );
+    }
+    // Petit cœur intérieur en contre-pulsation
+    const ki = k * 0.52;
+    for (let i = ctx.frame % 3; i < 12; i += 3) {
+      const u = (i / 12) * TAU;
+      const su = Math.sin(u);
+      const hx = 16 * su * su * su * ki;
+      const hy = (13 * Math.cos(u) - 5 * Math.cos(2 * u) - 2 * Math.cos(3 * u) - Math.cos(4 * u)) * ki;
+      emitCrisp(
+        ctx,
+        ctx.px + basis.rx * hx + basis.fx * (back - 0.12),
+        Math.max(ctx.py + 0.2, cy + hy),
+        ctx.pz + basis.rz * hx + basis.fz * (back - 0.12),
+        {
+          size: 0.17,
+          life: 0.82,
+          texture: "glint",
+          gradient: ctx.altGradient,
+        },
+      );
+    }
+    emitPoint(ctx, ctx.px + basis.fx * back, cy, ctx.pz + basis.fz * back, {
+      size: 0.3,
+      life: 0.68,
+      speed: 0.65,
+      texture: ctx.aura.accentParticle,
+      blend: 2,
+      gradient: ctx.coreGradient,
+    });
+    emitFlatRing(ctx, 1.05 * scale, 0.12, 12, ctx.t * 0.65, {
+      stride: 2,
+      phase: ctx.frame,
+      size: 0.15,
+      life: 0.78,
+      gradient: ctx.altGradient,
+    });
+  },
+
+  /** 65. Portail Torii (orientée) : grand portail sacré japonais dans le dos + 2 lanternes suspendues. */
+  samuraiTorii(ctx) {
+    const basis = getPlayerBasis(ctx.playerId, ctx.t * 0.25);
+    const scale = Math.max(0.85, ctx.s);
+    const back = -0.82 * Math.max(0.85, ctx.s * 0.75);
+    const halfW = 1.02 * scale;
+    const h = 2.18 + 0.72 * scale;
+    const toW = (lx, ly) => [
+      ctx.px + basis.rx * lx + basis.fx * back,
+      Math.max(ctx.py + 0.12, ctx.py + ly),
+      ctx.pz + basis.rz * lx + basis.fz * back,
+    ];
+
+    if (ctx.frame % 2 === 0) {
+      // 2 piliers (hashira) légèrement inclinés vers l'intérieur
+      emitSegment(ctx, toW(-halfW * 1.06, 0.12), toW(-halfW * 0.94, h * 0.94), 6, {
+        includeEnd: true,
+        size: 0.24,
+        life: 0.86,
+        gradient: ctx.gradient,
+      });
+      emitSegment(ctx, toW(halfW * 1.06, 0.12), toW(halfW * 0.94, h * 0.94), 6, {
+        includeEnd: true,
+        size: 0.24,
+        life: 0.86,
+        gradient: ctx.gradient,
+      });
+    } else {
+      // Toit supérieur recourbé (kasagi)
+      emitArc(ctx, toW(-halfW * 1.48, h * 1.08), toW(0, h * 0.91), toW(halfW * 1.48, h * 1.08), 8, {
+        includeEnd: true,
+        size: 0.26,
+        life: 0.86,
+        gradient: ctx.gradient,
+      });
+      // Linteau inférieur (nuki)
+      emitSegment(ctx, toW(-halfW * 1.24, h * 0.76), toW(halfW * 1.24, h * 0.76), 6, {
+        includeEnd: true,
+        size: 0.2,
+        life: 0.86,
+        gradient: ctx.altGradient,
+      });
+      // Plaque centrale (gakuzuka)
+      const plaque = toW(0, h * 0.87);
+      emitPoint(ctx, plaque[0], plaque[1], plaque[2], {
+        size: 0.3,
+        life: 0.75,
+        speed: 0.12,
+        texture: "glint",
+        blend: 2,
+        gradient: ctx.coreGradient,
+      });
+    }
+    // 2 lanternes suspendues sous les extrémités du linteau
+    for (const sgn of [-1, 1]) {
+      const sway = Math.sin(ctx.t * 2.4 + sgn) * 0.06 * scale;
+      const lp = toW(sgn * halfW * 1.18 + sway, h * 0.62);
+      emitPoint(ctx, lp[0], lp[1], lp[2], {
+        size: 0.28,
+        life: 0.7,
+        speed: 0.2,
+        texture: ctx.aura.accentParticle,
+        blend: 2,
+        gradient: ctx.coreGradient,
+      });
+    }
+    emitFlatRing(ctx, halfW * 1.28, 0.12, 12, ctx.t * 0.4, {
+      stride: 2,
+      phase: ctx.frame,
+      size: 0.16,
+      life: 0.78,
+      gradient: ctx.altGradient,
+    });
+  },
+
+  /** 66. Faux du Faucheur (orientée) : long manche diagonal + lame double arc acérée + âmes fuyantes. */
+  reaperScythe(ctx) {
+    const basis = getPlayerBasis(ctx.playerId, ctx.t * 0.32);
+    const scale = Math.max(0.85, ctx.s);
+    const back = -0.64 * Math.max(0.85, ctx.s * 0.72);
+    const bob = Math.sin(ctx.t * 2.1) * 0.1;
+    const toW = (lx, ly) => [
+      ctx.px + basis.rx * lx + basis.fx * back,
+      Math.max(ctx.py + 0.14, ctx.py + ly + bob),
+      ctx.pz + basis.rz * lx + basis.fz * back,
+    ];
+
+    const hBot = toW(-0.78 * scale, 0.28);
+    const hTop = toW(0.74 * scale, 2.35 + 0.75 * scale);
+    const bladeTip = toW(-1.18 * scale, 1.55 + 0.48 * scale);
+
+    if (ctx.frame % 2 === 0) {
+      // Long manche diagonal
+      emitSegment(ctx, hBot, hTop, 9, {
+        includeEnd: true,
+        size: 0.21,
+        life: 0.86,
+        gradient: ctx.altGradient,
+      });
+      // Orbe / anneau de jonction au sommet du manche
+      emitPoint(ctx, hTop[0], hTop[1], hTop[2], {
+        size: 0.34,
+        life: 0.72,
+        speed: 0.25,
+        texture: "glint",
+        blend: 2,
+        gradient: ctx.coreGradient,
+      });
+    } else {
+      // Dos extérieur de la lame en croissant
+      emitArc(
+        ctx,
+        hTop,
+        toW(-0.18 * scale, 2.85 + 0.98 * scale),
+        bladeTip,
+        8,
+        {
+          includeEnd: true,
+          size: 0.25,
+          life: 0.86,
+          gradient: ctx.gradient,
+        },
+      );
+      // Tranchant intérieur lumineux
+      emitArc(
+        ctx,
+        toW(0.46 * scale, 2.02 + 0.65 * scale),
+        toW(-0.18 * scale, 2.42 + 0.78 * scale),
+        bladeTip,
+        6,
+        {
+          includeEnd: true,
+          size: 0.19,
+          life: 0.86,
+          texture: ctx.aura.accentParticle,
+          gradient: ctx.coreGradient,
+        },
+      );
+    }
+    // Âme / braise qui s'échappe de la pointe
+    emitPoint(ctx, bladeTip[0], bladeTip[1], bladeTip[2], {
+      size: 0.28,
+      life: 0.66,
+      speed: 0.65,
+      texture: ctx.aura.accentParticle,
+      blend: 2,
+      gradient: ctx.gradient,
+    });
+    emitStarSeal(ctx, 1.22 * scale, 5, 2, 0.12, -ctx.t * 0.45, 2, {
+      edgeStride: 2,
+      edgePhase: ctx.frame,
+      size: 0.16,
+      life: 0.8,
+      gradient: ctx.altGradient,
+    });
+  },
+
+  /** 67. Grimoire Runique (orientée) : livre ouvert en lévitation + pages arquées + glyphes ascendants. */
+  runeGrimoire(ctx) {
+    const basis = getPlayerBasis(ctx.playerId, ctx.t * 0.35);
+    const scale = Math.max(0.85, ctx.s);
+    const orbX = basis.rx * (0.98 * scale) + basis.fx * (0.45 * scale);
+    const orbZ = basis.rz * (0.98 * scale) + basis.fz * (0.45 * scale);
+    const cx = ctx.px + orbX;
+    const cy = ctx.py + 1.48 + 0.28 * scale + Math.sin(ctx.t * 2.8) * 0.12;
+    const cz = ctx.pz + orbZ;
+    const pw = 0.56 * scale;
+    const ph = 0.38 * scale;
+    const toBook = (lx, ly, lz) => [
+      cx + basis.rx * lx + basis.fx * lz,
+      Math.max(ctx.py + 0.2, cy + ly),
+      cz + basis.rz * lx + basis.fz * lz,
+    ];
+
+    // Dos du livre (tranche centrale)
+    emitSegment(ctx, toBook(0, -ph * 0.45, -ph * 0.4), toBook(0, ph * 0.45, ph * 0.4), 3, {
+      includeEnd: true,
+      size: 0.2,
+      life: 0.84,
+      gradient: ctx.coreGradient,
+    });
+    // Pages gauche et droite arquées
+    const side = ctx.frame % 2 === 0 ? -1 : 1;
+    emitArc(ctx, toBook(0, -ph * 0.45, -ph * 0.4), toBook(side * pw * 0.55, -ph * 0.2, -ph * 0.32), toBook(side * pw, -ph * 0.38, -ph * 0.42), 4, {
+      includeEnd: true,
+      size: 0.18,
+      life: 0.84,
+      gradient: ctx.gradient,
+    });
+    emitArc(ctx, toBook(0, ph * 0.45, ph * 0.4), toBook(side * pw * 0.55, ph * 0.68, ph * 0.44), toBook(side * pw, ph * 0.5, ph * 0.38), 4, {
+      includeEnd: true,
+      size: 0.18,
+      life: 0.84,
+      gradient: ctx.gradient,
+    });
+    emitSegment(ctx, toBook(side * pw, -ph * 0.38, -ph * 0.42), toBook(side * pw, ph * 0.5, ph * 0.38), 3, {
+      includeEnd: true,
+      size: 0.18,
+      life: 0.84,
+      gradient: ctx.altGradient,
+    });
+    // Glyphes brillants jaillissant des pages
+    emitPoint(ctx, cx, cy + ph * 0.65, cz, {
+      size: 0.26,
+      life: 0.68,
+      speed: 0.9,
+      dir1: [-0.2, 0.9, -0.2],
+      dir2: [0.2, 1.4, 0.2],
+      texture: "glint",
+      blend: 2,
+      gradient: ctx.coreGradient,
+    });
+    // Sceau hexagonal au sol autour du joueur
+    emitStarSeal(ctx, 1.24 * scale, 6, 2, 0.12, ctx.t * 0.5, 2, {
+      edgeStride: 2,
+      edgePhase: ctx.frame,
+      size: 0.17,
+      life: 0.82,
+      gradient: ctx.altGradient,
+    });
+    emitFlatRing(ctx, 1.32 * scale, 0.1, 14, -ctx.t * 0.6, {
+      stride: 2,
+      phase: ctx.frame,
+      size: 0.16,
+      life: 0.82,
+      gradient: ctx.gradient,
+    });
+  },
+
+  /** 68. Ailes de Fée (orientée) : 4 lobes gracieux nervurés à battement vif + poussière magique. */
+  fairyWings(ctx) {
+    const basis = getPlayerBasis(ctx.playerId, ctx.t * 0.3);
+    const scale = Math.max(0.85, ctx.s);
+    const flap = Math.sin(ctx.t * 7.2) * 0.34;
+    const cf = Math.cos(flap);
+    const sf = Math.sin(flap);
+    const shY = ctx.py + 1.36 + 0.28 * scale;
+    const back = -0.36 * Math.max(0.8, ctx.s * 0.65);
+    const side = ctx.frame % 2 === 0 ? -1 : 1;
+    const toWing = (lx, ly) => {
+      const wx = side * lx * cf;
+      const wz = back - lx * sf * 0.72;
+      return [
+        ctx.px + basis.rx * wx + basis.fx * wz,
+        Math.max(ctx.py + 0.18, shY + ly),
+        ctx.pz + basis.rz * wx + basis.fz * wz,
+      ];
+    };
+
+    const root = toWing(0.14 * scale, 0);
+    // Grand lobe supérieur pointu
+    const upTip = toWing(1.52 * scale, 1.05 * scale);
+    emitArc(ctx, root, toWing(0.78 * scale, 1.28 * scale), upTip, 6, {
+      includeEnd: true,
+      size: 0.21,
+      life: 0.82,
+      gradient: ctx.gradient,
+    });
+    emitArc(ctx, upTip, toWing(1.38 * scale, 0.12 * scale), root, 5, {
+      skipStart: true,
+      size: 0.19,
+      life: 0.82,
+      gradient: ctx.altGradient,
+    });
+    // Lobe inférieur en goutte
+    const loTip = toWing(1.02 * scale, -0.78 * scale);
+    emitArc(ctx, root, toWing(1.18 * scale, -0.18 * scale), loTip, 5, {
+      includeEnd: true,
+      size: 0.18,
+      life: 0.82,
+      gradient: ctx.altGradient,
+    });
+    emitArc(ctx, loTip, toWing(0.45 * scale, -0.82 * scale), root, 4, {
+      skipStart: true,
+      size: 0.16,
+      life: 0.82,
+      gradient: ctx.coreGradient,
+    });
+    // Nervure centrale + poussière scintillante
+    emitSegment(ctx, root, toWing(1.15 * scale, 0.72 * scale), 3, {
+      includeEnd: true,
+      size: 0.15,
+      life: 0.76,
+      texture: "glint",
+      gradient: ctx.coreGradient,
+    });
+    emitPoint(ctx, upTip[0], upTip[1], upTip[2], {
+      size: 0.24,
+      life: 0.66,
+      speed: 0.5,
+      texture: ctx.aura.accentParticle,
+      blend: 2,
+      gradient: ctx.coreGradient,
+    });
+  },
+
+  /** 69. Trident Royal (orientée) : hampe dressée dans le dos + 3 pointes barbelées + vague au sol. */
+  tridentTempest(ctx) {
+    const basis = getPlayerBasis(ctx.playerId, ctx.t * 0.3);
+    const scale = Math.max(0.85, ctx.s);
+    const back = -0.66 * Math.max(0.85, ctx.s * 0.72);
+    const bob = Math.sin(ctx.t * 2.5) * 0.1;
+    const baseH = 0.26;
+    const forkH = 1.92 + 0.56 * scale;
+    const tipH = 2.75 + 0.88 * scale;
+    const w = 0.72 * scale;
+    const toW = (lx, ly) => [
+      ctx.px + basis.rx * lx + basis.fx * back,
+      Math.max(ctx.py + 0.14, ctx.py + ly + bob),
+      ctx.pz + basis.rz * lx + basis.fz * back,
+    ];
+
+    if (ctx.frame % 2 === 0) {
+      // Hampe + pointe centrale plus longue
+      emitSegment(ctx, toW(0, baseH), toW(0, tipH + 0.25 * scale), 10, {
+        includeEnd: true,
+        size: 0.22,
+        life: 0.86,
+        gradient: ctx.gradient,
+      });
+      const tip = toW(0, tipH + 0.25 * scale);
+      emitPoint(ctx, tip[0], tip[1], tip[2], {
+        size: 0.32,
+        life: 0.7,
+        speed: 0.4,
+        texture: "glint",
+        blend: 2,
+        gradient: ctx.coreGradient,
+      });
+    } else {
+      // Garde courbée reliant les 3 dents
+      emitArc(ctx, toW(-w, forkH + 0.16 * scale), toW(0, forkH - 0.18 * scale), toW(w, forkH + 0.16 * scale), 6, {
+        includeEnd: true,
+        size: 0.21,
+        life: 0.86,
+        gradient: ctx.coreGradient,
+      });
+      // Dents gauche et droite légèrement courbées
+      emitArc(ctx, toW(-w, forkH + 0.16 * scale), toW(-w * 1.18, (forkH + tipH) * 0.52), toW(-w * 0.86, tipH), 5, {
+        includeEnd: true,
+        size: 0.21,
+        life: 0.86,
+        gradient: ctx.altGradient,
+      });
+      emitArc(ctx, toW(w, forkH + 0.16 * scale), toW(w * 1.18, (forkH + tipH) * 0.52), toW(w * 0.86, tipH), 5, {
+        includeEnd: true,
+        size: 0.21,
+        life: 0.86,
+        gradient: ctx.altGradient,
+      });
+    }
+    // Vague sinusoïdale circulaire au sol
+    const r = 1.25 * scale;
+    for (let i = ctx.frame % 2; i < 16; i += 2) {
+      const a = (i / 16) * TAU + ctx.t * 1.3;
+      const wy = 0.18 + Math.max(0, Math.sin(a * 4 - ctx.t * 4.5)) * 0.28 * scale;
+      emitCrisp(ctx, ctx.px + Math.cos(a) * r, ctx.py + wy, ctx.pz + Math.sin(a) * r, {
+        size: 0.18,
+        life: 0.76,
+        texture: ctx.aura.accentParticle,
+        gradient: ctx.altGradient,
+      });
+    }
+  },
+
+  /** 70. Tambours de Raijin (orientée) : grand arc dorsal portant 7 orbes/tambours reliés d'éclairs. */
+  raijinDrums(ctx) {
+    const basis = getPlayerBasis(ctx.playerId, ctx.t * 0.28);
+    const scale = Math.max(0.85, ctx.s);
+    const back = -0.68 * Math.max(0.85, ctx.s * 0.72);
+    const r = 1.38 * scale;
+    const cy = ctx.py + 1.48 + 0.45 * scale;
+    const toW = (lx, ly) => [
+      ctx.px + basis.rx * lx + basis.fx * back,
+      Math.max(ctx.py + 0.18, cy + ly),
+      ctx.pz + basis.rz * lx + basis.fz * back,
+    ];
+
+    // Anneau dorsal principal
+    const ringPts = 20;
+    for (let i = ctx.frame % 2; i < ringPts; i += 2) {
+      const a = (i / ringPts) * TAU + ctx.t * 0.35;
+      const p = toW(Math.cos(a) * r, Math.sin(a) * r);
+      emitCrisp(ctx, p[0], p[1], p[2], {
+        size: 0.19,
+        life: 0.84,
+        gradient: ctx.gradient,
+      });
+    }
+    // 7 tambours / sceaux circulaires répartis sur l'anneau (alternés 3/4 par frame)
+    const drums = 7;
+    const dr = 0.2 * scale;
+    for (let d = ctx.frame % 2; d < drums; d += 2) {
+      const a = (d / drums) * TAU - Math.PI * 0.5 + ctx.t * 0.35;
+      const dx = Math.cos(a) * r;
+      const dy = Math.sin(a) * r;
+      const center = toW(dx, dy);
+      emitPoint(ctx, center[0], center[1], center[2], {
+        size: 0.32,
+        life: 0.74,
+        speed: 0.18,
+        texture: ctx.aura.accentParticle,
+        blend: 2,
+        gradient: ctx.coreGradient,
+      });
+      // Petit anneau autour de chaque tambour (4 points cardinaux)
+      for (let q = 0; q < 4; q++) {
+        const qa = (q / 4) * TAU + ctx.t * 2.5;
+        const qp = toW(dx + Math.cos(qa) * dr, dy + Math.sin(qa) * dr);
+        emitCrisp(ctx, qp[0], qp[1], qp[2], {
+          size: 0.16,
+          life: 0.78,
+          gradient: ctx.altGradient,
+        });
+      }
+    }
+    emitFlatRing(ctx, 1.15 * scale, 0.12, 12, -ctx.t * 0.9, {
+      stride: 2,
+      phase: ctx.frame,
+      size: 0.16,
+      life: 0.76,
+      gradient: ctx.altGradient,
+    });
+  },
+
+  /** 71. Œil d'Ophanim (orientée) : grand œil céleste en amande + pupille fendue + 2 roues croisées. */
+  ophanimEye(ctx) {
+    const basis = getPlayerBasis(ctx.playerId, ctx.t * 0.25);
+    const scale = Math.max(0.85, ctx.s);
+    const back = -0.74 * Math.max(0.85, ctx.s * 0.72);
+    const cy = ctx.py + 2.08 + 0.62 * scale + Math.sin(ctx.t * 1.9) * 0.08;
+    const ew = 1.12 * scale;
+    const eh = 0.58 * scale;
+    const toW = (lx, ly) => [
+      ctx.px + basis.rx * lx + basis.fx * back,
+      Math.max(ctx.py + 0.22, cy + ly),
+      ctx.pz + basis.rz * lx + basis.fz * back,
+    ];
+
+    // Paupières supérieure et inférieure (forme d'amande nette)
+    if (ctx.frame % 2 === 0) {
+      emitArc(ctx, toW(-ew, 0), toW(0, eh * 1.55), toW(ew, 0), 8, {
+        includeEnd: true,
+        size: 0.23,
+        life: 0.86,
+        gradient: ctx.gradient,
+      });
+    } else {
+      emitArc(ctx, toW(-ew, 0), toW(0, -eh * 1.55), toW(ew, 0), 8, {
+        includeEnd: true,
+        size: 0.23,
+        life: 0.86,
+        gradient: ctx.gradient,
+      });
+    }
+    // Iris circulaire + pupille verticale rayonnante
+    const ir = eh * 0.56;
+    for (let i = ctx.frame % 2; i < 10; i += 2) {
+      const a = (i / 10) * TAU;
+      const p = toW(Math.cos(a) * ir, Math.sin(a) * ir);
+      emitCrisp(ctx, p[0], p[1], p[2], {
+        size: 0.18,
+        life: 0.82,
+        gradient: ctx.altGradient,
+      });
+    }
+    emitSegment(ctx, toW(0, -ir * 0.78), toW(0, ir * 0.78), 3, {
+      includeEnd: true,
+      size: 0.22,
+      life: 0.8,
+      texture: "glint",
+      gradient: ctx.coreGradient,
+    });
+    // 2 anneaux d'Ophanim inclinés qui entourent le joueur
+    const r = 1.48 * scale;
+    const ringCy = ctx.py + 1.35 + 0.36 * scale;
+    const which = ctx.frame % 2;
+    emitTiltedRing(ctx, r, ringCy, 14, ctx.t * 0.55 + which * 1.57, which === 0 ? 0.52 : -0.52, ctx.t * 1.4, {
+      stride: 2,
+      phase: ctx.frame >> 1,
+      size: 0.18,
+      life: 0.82,
+      texture: which === 0 ? ctx.aura.particle : ctx.aura.accentParticle,
+      gradient: which === 0 ? ctx.altGradient : ctx.coreGradient,
+    });
+  },
+
+  /** 72. Roue Solaire (orientée) : mandorle mécanique à 8 rayons tournant dans le dos + anneau de base. */
+  solarChariot(ctx) {
+    const basis = getPlayerBasis(ctx.playerId, ctx.t * 0.28);
+    const scale = Math.max(0.85, ctx.s);
+    const back = -0.72 * Math.max(0.85, ctx.s * 0.72);
+    const r = 1.42 * scale;
+    const cy = ctx.py + 1.52 + 0.48 * scale;
+    const spin = ctx.t * 0.95;
+    const toW = (lx, ly) => [
+      ctx.px + basis.rx * lx + basis.fx * back,
+      Math.max(ctx.py + 0.14, cy + ly),
+      ctx.pz + basis.rz * lx + basis.fz * back,
+    ];
+
+    // Jante extérieure + jante intérieure
+    for (let i = ctx.frame % 2; i < 18; i += 2) {
+      const a = (i / 18) * TAU + spin;
+      const p = toW(Math.cos(a) * r, Math.sin(a) * r);
+      emitCrisp(ctx, p[0], p[1], p[2], {
+        size: 0.22,
+        life: 0.84,
+        gradient: ctx.gradient,
+      });
+    }
+    for (let i = (ctx.frame + 1) % 2; i < 12; i += 2) {
+      const a = (i / 12) * TAU - spin;
+      const p = toW(Math.cos(a) * r * 0.48, Math.sin(a) * r * 0.48);
+      emitCrisp(ctx, p[0], p[1], p[2], {
+        size: 0.18,
+        life: 0.84,
+        gradient: ctx.coreGradient,
+      });
+    }
+    // 8 rayons solaires avec pointes dépassantes (2 par frame)
+    for (let k = ctx.frame % 4; k < 8; k += 4) {
+      const a = (k / 8) * TAU + spin;
+      const ca = Math.cos(a);
+      const sa = Math.sin(a);
+      emitSegment(ctx, toW(ca * r * 0.48, sa * r * 0.48), toW(ca * r * 1.24, sa * r * 1.24), 4, {
+        includeEnd: true,
+        size: 0.2,
+        life: 0.82,
+        texture: k % 2 === 0 ? "glint" : ctx.aura.accentParticle,
+        gradient: k % 2 === 0 ? ctx.coreGradient : ctx.altGradient,
+      });
+    }
+    emitFlatRing(ctx, 1.22 * scale, 0.12, 12, -spin * 0.7, {
+      stride: 2,
+      phase: ctx.frame,
+      size: 0.16,
+      life: 0.78,
+      gradient: ctx.altGradient,
+    });
+  },
+
+  /** 73. Rose des Vents : grande boussole 8 pointes au sol + anneau gradué + aiguille nord brillante. */
+  compassRose(ctx) {
+    const scale = Math.max(0.85, ctx.s);
+    const r = 1.48 * scale;
+    const rot = ctx.t * 0.35;
+    const y = ctx.py + 0.14;
+
+    emitFlatRing(ctx, r * 0.86, 0.12, 18, -rot * 0.5, {
+      stride: 2,
+      phase: ctx.frame,
+      size: 0.18,
+      life: 0.84,
+      gradient: ctx.gradient,
+    });
+    // 4 grandes pointes cardinales (losanges) + 4 diagonales (entrelacées)
+    const start = ctx.frame % 2;
+    for (let i = start; i < 8; i += 2) {
+      const a = (i / 8) * TAU + rot;
+      const isCardinal = i % 2 === 0;
+      const len = isCardinal ? r * 1.18 : r * 0.76;
+      const baseR = r * 0.24;
+      const wA = isCardinal ? 0.24 : 0.18;
+      const tip = [ctx.px + Math.cos(a) * len, y + (isCardinal ? 0.1 : 0.04), ctx.pz + Math.sin(a) * len];
+      const left = [ctx.px + Math.cos(a - wA) * baseR, y, ctx.pz + Math.sin(a - wA) * baseR];
+      const right = [ctx.px + Math.cos(a + wA) * baseR, y, ctx.pz + Math.sin(a + wA) * baseR];
+      emitSegment(ctx, left, tip, isCardinal ? 3 : 2, {
+        includeEnd: true,
+        size: isCardinal ? 0.2 : 0.16,
+        life: 0.84,
+        gradient: i === 0 ? ctx.coreGradient : isCardinal ? ctx.gradient : ctx.altGradient,
+      });
+      emitSegment(ctx, right, tip, isCardinal ? 3 : 2, {
+        size: isCardinal ? 0.2 : 0.16,
+        life: 0.84,
+        gradient: i === 0 ? ctx.coreGradient : ctx.altGradient,
+      });
+    }
+    // Étoile polaire flottant au-dessus du centre
+    emitPoint(ctx, ctx.px + Math.cos(rot) * r * 1.18, y + 0.32 * scale, ctx.pz + Math.sin(rot) * r * 1.18, {
+      size: 0.28,
+      life: 0.68,
+      speed: 0.3,
+      texture: "glint",
+      blend: 2,
+      gradient: ctx.coreGradient,
+    });
+  },
+
+  /** 74. Pyramide Obélisque : pyramide égyptienne 3D nette autour du joueur + œil/cristal zénithal. */
+  pyramidObelisk(ctx) {
+    const scale = Math.max(0.85, ctx.s);
+    const r = 1.48 * scale;
+    const rot = ctx.t * 0.45;
+    const baseY = ctx.py + 0.14;
+    const apexY = ctx.py + 2.55 + 0.85 * scale;
+    const apex = [ctx.px, apexY, ctx.pz];
+    const corners = [];
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * TAU + rot;
+      corners.push([ctx.px + Math.cos(a) * r, baseY, ctx.pz + Math.sin(a) * r]);
+    }
+    // 2 faces/arêtes par frame (base + arête montante vers le sommet)
+    for (let i = ctx.frame % 2; i < 4; i += 2) {
+      const c1 = corners[i];
+      const c2 = corners[(i + 1) % 4];
+      emitSegment(ctx, c1, c2, 5, {
+        size: 0.2,
+        life: 0.86,
+        gradient: ctx.altGradient,
+      });
+      emitSegment(ctx, c1, apex, 6, {
+        includeEnd: true,
+        size: 0.22,
+        life: 0.86,
+        gradient: ctx.gradient,
+      });
+    }
+    // Anneau flottant de pyramide tronquée + cristal zénithal
+    emitFlatRing(ctx, r * 0.28, apexY - ctx.py - 0.35 * scale, 10, -rot * 2, {
+      stride: 2,
+      phase: ctx.frame,
+      size: 0.17,
+      life: 0.8,
+      texture: "glint",
+      gradient: ctx.coreGradient,
+    });
+    emitPoint(ctx, ctx.px, apexY + 0.32 * scale, ctx.pz, {
+      size: 0.36,
+      life: 0.68,
+      speed: 0.25,
+      texture: "glint",
+      blend: 2,
+      gradient: ctx.coreGradient,
+    });
+  },
+
+  /** 75. Atome de Bohr 3D : 3 orbites inclinées à 60° + 3 électrons rapides + noyau pulsant. */
+  atomBohr(ctx) {
+    const scale = Math.max(0.85, ctx.s);
+    const r = 1.46 * scale;
+    const cy = ctx.py + 1.42 + 0.42 * scale;
+    const baseYaw = ctx.t * 0.28;
+    const orbitIdx = ctx.frame % 3;
+
+    // 1 orbite complète entrelacée par frame (les 3 brillent en continu ensemble)
+    const yaw = baseYaw + (orbitIdx * Math.PI) / 3;
+    const pitch = 1.05;
+    emitTiltedRing(ctx, r, cy, 18, yaw, pitch, 0, {
+      size: 0.18,
+      life: 0.86,
+      gradient: orbitIdx === 0 ? ctx.gradient : orbitIdx === 1 ? ctx.altGradient : ctx.accentGradient,
+    });
+    // Les 3 électrons filent à grande vitesse à chaque frame
+    for (let e = 0; e < 3; e++) {
+      const eyaw = baseYaw + (e * Math.PI) / 3;
+      const ea = ctx.t * (3.6 + e * 0.45) + (e * TAU) / 3;
+      const [rx, ry, rz] = rotYX(Math.cos(ea) * r, 0, Math.sin(ea) * r, eyaw, pitch);
+      emitPoint(ctx, ctx.px + rx, Math.max(ctx.py + 0.18, cy + ry), ctx.pz + rz, {
+        size: 0.32,
+        life: 0.6,
+        speed: 0.22,
+        texture: "glint",
+        blend: 2,
+        gradient: ctx.coreGradient,
+      });
+    }
+    // Noyau lumineux au-dessus de la tête
+    emitPoint(ctx, ctx.px, cy + 0.92 * scale, ctx.pz, {
+      size: 0.3,
+      life: 0.64,
+      speed: 0.25,
+      texture: ctx.aura.accentParticle,
+      blend: 2,
+      gradient: ctx.coreGradient,
+    });
+  },
+
+  /** 76. Sablier Chrono : 2 cônes inversés entourant le joueur + filet d'étoiles qui s'écoule. */
+  hourglassChrono(ctx) {
+    const scale = Math.max(0.85, ctx.s);
+    const r = 1.28 * scale;
+    const botY = 0.16;
+    const topY = 2.48 + 0.75 * scale;
+    const midY = (botY + topY) * 0.5;
+    const rot = ctx.t * 0.55;
+
+    emitFlatRing(ctx, r, botY, 16, rot, {
+      stride: 2,
+      phase: ctx.frame,
+      size: 0.2,
+      life: 0.86,
+      gradient: ctx.gradient,
+    });
+    emitFlatRing(ctx, r, topY, 16, -rot, {
+      stride: 2,
+      phase: ctx.frame,
+      size: 0.2,
+      life: 0.86,
+      gradient: ctx.gradient,
+    });
+    // 4 montants en X qui se croisent au col central (2 par frame)
+    for (let i = ctx.frame % 2; i < 4; i += 2) {
+      const a = (i / 4) * TAU + rot;
+      const aOpp = a + Math.PI;
+      const pTop = [ctx.px + Math.cos(a) * r, ctx.py + topY, ctx.pz + Math.sin(a) * r];
+      const pBot = [ctx.px + Math.cos(aOpp) * r, ctx.py + botY, ctx.pz + Math.sin(aOpp) * r];
+      emitSegment(ctx, pTop, pBot, 6, {
+        size: 0.18,
+        life: 0.84,
+        gradient: ctx.altGradient,
+      });
+    }
+    // Filet de sable lumineux tombant dans l'axe central
+    const fall = (ctx.t * 1.4) % 1;
+    const sandY = ctx.py + midY - fall * (midY - botY - 0.18);
+    emitPoint(ctx, ctx.px, sandY, ctx.pz, {
+      size: 0.26,
+      life: 0.62,
+      speed: 0.6,
+      dir1: [-0.05, -0.9, -0.05],
+      dir2: [0.05, -1.2, 0.05],
+      texture: "glint",
+      blend: 2,
+      gradient: ctx.coreGradient,
+    });
+    emitFlatRing(ctx, r * 0.24, midY, 8, rot * 2.2, {
+      stride: 2,
+      phase: ctx.frame,
+      size: 0.16,
+      life: 0.8,
+      gradient: ctx.coreGradient,
+    });
+  },
+
+  /** 77. Portée & Notes Musicales : double ruban ondulé + 3 notes de musique géométriques en orbite. */
+  musicNotes(ctx) {
+    const scale = Math.max(0.85, ctx.s);
+    const r = 1.32 * scale;
+    const spin = ctx.t * 0.9;
+
+    // 2 lignes de portée sinusoïdales autour du joueur
+    const strand = ctx.frame % 2;
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * TAU + spin;
+      const y = 0.85 + strand * 0.38 * scale + Math.sin(a * 2 + ctx.t * 2.5) * 0.28 * scale;
+      emitCrisp(ctx, ctx.px + Math.cos(a) * r, Math.max(ctx.py + 0.18, ctx.py + y), ctx.pz + Math.sin(a) * r, {
+        size: 0.15,
+        life: 0.82,
+        gradient: strand === 0 ? ctx.altGradient : ctx.gradient,
+      });
+    }
+    // 3 notes de musique (tête + hampe + crochet) alternées (1-2 par frame)
+    const noteIdx = ctx.frame % 3;
+    const na = (noteIdx / 3) * TAU - spin * 1.15;
+    const nx = ctx.px + Math.cos(na) * (r * 0.96);
+    const nz = ctx.pz + Math.sin(na) * (r * 0.96);
+    const ny = ctx.py + 1.15 + 0.36 * scale + Math.sin(ctx.t * 3.2 + noteIdx * 2.1) * 0.26 * scale;
+    const tx = -Math.sin(na);
+    const tz = Math.cos(na);
+    const stemH = 0.68 * scale;
+    // Tête de note
+    emitPoint(ctx, nx, ny, nz, {
+      size: 0.34,
+      life: 0.72,
+      speed: 0.14,
+      texture: ctx.aura.accentParticle,
+      blend: 2,
+      gradient: ctx.coreGradient,
+    });
+    // Hampe verticale
+    emitSegment(ctx, [nx, ny, nz], [nx, ny + stemH, nz], 4, {
+      includeEnd: true,
+      size: 0.19,
+      life: 0.84,
+      gradient: ctx.gradient,
+    });
+    // Drapeau courbé
+    emitArc(
+      ctx,
+      [nx, ny + stemH, nz],
+      [nx + tx * 0.28 * scale, ny + stemH * 0.86, nz + tz * 0.28 * scale],
+      [nx + tx * 0.34 * scale, ny + stemH * 0.48, nz + tz * 0.34 * scale],
+      4,
+      {
+        includeEnd: true,
+        size: 0.18,
+        life: 0.84,
+        texture: "glint",
+        gradient: ctx.coreGradient,
+      },
+    );
+  },
+
+  /** 78. Festival des Lanternes : 6 lanternes célestes à cadre losange et flamme chaude en ascension. */
+  lanternFestival(ctx) {
+    const scale = Math.max(0.85, ctx.s);
+    const r = 1.38 * scale;
+    const maxH = 2.55 + 0.65 * scale;
+    const lh = 0.24 * scale;
+    const lw = 0.16 * scale;
+
+    // 3 lanternes dessinées par frame (6 au total en continu)
+    for (let i = ctx.frame % 2; i < 6; i += 2) {
+      const cycle = ((ctx.t * 0.26 + i / 6) % 1);
+      const a = (i / 6) * TAU + ctx.t * 0.52 + Math.sin(ctx.t * 1.6 + i) * 0.18;
+      const lr = r * (0.78 + 0.28 * Math.sin(cycle * Math.PI));
+      const lx = ctx.px + Math.cos(a) * lr;
+      const lz = ctx.pz + Math.sin(a) * lr;
+      const ly = ctx.py + 0.42 + cycle * maxH;
+
+      // Flamme centrale chaude
+      emitPoint(ctx, lx, ly, lz, {
+        size: 0.3,
+        life: 0.72,
+        speed: 0.18,
+        texture: "glint",
+        blend: 2,
+        gradient: ctx.coreGradient,
+      });
+      // Silhouette de lanterne (haut, bas, 4 coins)
+      emitCrisp(ctx, lx, ly + lh, lz, { size: 0.18, life: 0.8, gradient: ctx.gradient });
+      emitCrisp(ctx, lx, Math.max(ctx.py + 0.16, ly - lh), lz, { size: 0.18, life: 0.8, gradient: ctx.altGradient });
+      emitCrisp(ctx, lx + lw, ly, lz, { size: 0.17, life: 0.8, gradient: ctx.gradient });
+      emitCrisp(ctx, lx - lw, ly, lz, { size: 0.17, life: 0.8, gradient: ctx.gradient });
+      emitCrisp(ctx, lx, ly, lz + lw, { size: 0.17, life: 0.8, gradient: ctx.gradient });
+      emitCrisp(ctx, lx, ly, lz - lw, { size: 0.17, life: 0.8, gradient: ctx.gradient });
+    }
+    emitFlatRing(ctx, r * 0.9, 0.12, 12, -ctx.t * 0.35, {
+      stride: 2,
+      phase: ctx.frame,
+      size: 0.15,
+      life: 0.78,
+      gradient: ctx.altGradient,
+    });
+  },
+
+  /** 79. Toile d'Araignée : toile octogonale géométrique au sol (8 rayons + 2 anneaux) + fils tendus. */
+  spiderWeb(ctx) {
+    const scale = Math.max(0.85, ctx.s);
+    const r = 1.62 * scale;
+    const rot = ctx.t * 0.18;
+    const y = ctx.py + 0.14;
+    const spokes = 8;
+
+    // 4 rayons par frame (8 visibles)
+    for (let i = ctx.frame % 2; i < spokes; i += 2) {
+      const a = (i / spokes) * TAU + rot;
+      const pIn = [ctx.px + Math.cos(a) * (r * 0.18), y, ctx.pz + Math.sin(a) * (r * 0.18)];
+      const pOut = [ctx.px + Math.cos(a) * r, y, ctx.pz + Math.sin(a) * r];
+      emitSegment(ctx, pIn, pOut, 4, {
+        includeEnd: true,
+        size: 0.16,
+        life: 0.86,
+        gradient: ctx.gradient,
+      });
+    }
+    // 2 toiles polygonales légèrement creusées vers l'intérieur (4 arêtes par frame)
+    for (let i = ctx.frame % 2; i < spokes; i += 2) {
+      const a1 = (i / spokes) * TAU + rot;
+      const a2 = ((i + 1) / spokes) * TAU + rot;
+      const am = (a1 + a2) * 0.5;
+      for (const frac of [0.54, 0.92]) {
+        const rr = r * frac;
+        emitArc(
+          ctx,
+          [ctx.px + Math.cos(a1) * rr, y, ctx.pz + Math.sin(a1) * rr],
+          [ctx.px + Math.cos(am) * rr * 0.86, y + 0.04, ctx.pz + Math.sin(am) * rr * 0.86],
+          [ctx.px + Math.cos(a2) * rr, y, ctx.pz + Math.sin(a2) * rr],
+          2,
+          {
+            size: 0.15,
+            life: 0.86,
+            gradient: frac > 0.7 ? ctx.altGradient : ctx.coreGradient,
+          },
+        );
+      }
+    }
+    // 1 fil de soie vertical scintillant en bordure
+    const fa = ((ctx.frame % 4) / 4) * TAU + rot;
+    const fx = ctx.px + Math.cos(fa) * r;
+    const fz = ctx.pz + Math.sin(fa) * r;
+    emitSegment(ctx, [fx, y, fz], [fx, ctx.py + 1.9 + 0.45 * scale, fz], 4, {
+      includeEnd: true,
+      size: 0.14,
+      life: 0.76,
+      texture: "glint",
+      gradient: ctx.coreGradient,
+    });
+  },
+
+  /** 80. Rideaux d'Aurore Boréale : 2 nappes sinusoïdales verticales ondulantes au-dessus du joueur. */
+  auroraCurtain(ctx) {
+    const scale = Math.max(0.85, ctx.s);
+    const r = 1.48 * scale;
+    const baseY = ctx.py + 1.25 + 0.28 * scale;
+    const bandH = 1.15 + 0.42 * scale;
+    const ribbon = ctx.frame % 2;
+    const yawOff = ribbon * Math.PI + ctx.t * 0.35;
+
+    // 7 colonnes verticales ondulant le long d'un arc de 155°
+    for (let i = 0; i < 7; i++) {
+      const f = i / 6;
+      const a = yawOff + (f - 0.5) * 2.7;
+      const waveR = r + Math.sin(f * 5.2 + ctx.t * 2.2 + ribbon * 1.7) * 0.32 * scale;
+      const x = ctx.px + Math.cos(a) * waveR;
+      const z = ctx.pz + Math.sin(a) * waveR;
+      const y0 = baseY + Math.sin(f * 4.0 - ctx.t * 1.8) * 0.24 * scale;
+      const colH = bandH * (0.65 + 0.35 * Math.sin(f * Math.PI));
+      emitSegment(ctx, [x, Math.max(ctx.py + 0.3, y0), z], [x, y0 + colH, z], 3, {
+        includeEnd: true,
+        size: 0.24,
+        life: 0.84,
+        texture: i % 2 === 0 ? ctx.aura.particle : ctx.aura.accentParticle,
+        gradient: ribbon === 0 ? (i % 2 === 0 ? ctx.gradient : ctx.altGradient) : ctx.accentGradient,
+      });
+    }
+    emitFlatRing(ctx, r * 0.94, 0.12, 12, -ctx.t * 0.3, {
+      stride: 2,
+      phase: ctx.frame,
+      size: 0.16,
+      life: 0.78,
       gradient: ctx.coreGradient,
     });
   },

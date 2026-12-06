@@ -66,7 +66,7 @@ test("Aucun emoji dans aucun fichier source de src/", () => {
   assert.deepEqual(hits, [], `Emojis détectés dans src/ :\n${hits.join("\n")}`);
 });
 
-test("Tous les blocs d'auras (204) existent dans le registre Bloxd", () => {
+test("Tous les blocs d'auras (270) existent dans le registre Bloxd", () => {
   const bad = AURAS.filter((a) => !validItemOrBlock(a.block)).map((a) => `${a.name}: "${a.block}"`);
   assert.deepEqual(bad, [], `Blocs invalides :\n${bad.join("\n")}`);
 });
