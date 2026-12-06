@@ -17,10 +17,34 @@
 import { AURA_FX_CONFIG } from "../config.js";
 import { getAuraScaleForChance } from "../data/auras.js";
 import { getTierById } from "../data/tiers.js";
-import { hasApi, reportError } from "../utils/safe.js";
+import { hasApi, isNearInterrupt, reportError } from "../utils/safe.js";
 
 const TAU = Math.PI * 2;
 const DEG = Math.PI / 180;
+const ZERO_GRAVITY = [0, 0, 0];
+const DEFAULT_POINT_DIR1 = [-0.15, 0.55, -0.15];
+const DEFAULT_POINT_DIR2 = [0.15, 1.0, 0.15];
+const DEFAULT_POINT_GRAVITY = [0, 0.12, 0];
+const DEFAULT_POINT_VEL_GRAD = [
+  { timeFraction: 0, factor: 1.12, factor2: 1.2 },
+  { timeFraction: 0.45, factor: 0.78, factor2: 0.92 },
+  { timeFraction: 1, factor: 0.25, factor2: 0.42 },
+];
+const DEFAULT_CRISP_VEL_GRAD = [
+  { timeFraction: 0, factor: 1.0, factor2: 1.0 },
+  { timeFraction: 0.6, factor: 0.55, factor2: 0.55 },
+  { timeFraction: 1, factor: 0.15, factor2: 0.15 },
+];
+
+function shouldAbortEmit(ctx) {
+  if (ctx.aborted) return true;
+  ctx.emits = (ctx.emits || 0) + 1;
+  if (ctx.emits % 16 === 0 && isNearInterrupt()) {
+    ctx.aborted = true;
+    return true;
+  }
+  return false;
+}
 
 /** Suivi des entités Mesh `ParticleEmitter` persistantes (liste d'IDs par joueur). */
 const playerEmitters = new Map();
@@ -103,14 +127,15 @@ function hideDistFor(chance) {
 
 /** Palette d'émission dynamique (pour effets organiques/fluides). */
 function emitPoint(ctx, x, y, z, opts = {}) {
+  if (shouldAbortEmit(ctx)) return;
   const jitter = opts.jitter ?? 0.055;
   const rawLife = Math.max(0.08, (opts.life ?? 0.42) * (ctx.lifeScale || 1));
   const life = ctx.maxFrameLife ? Math.min(ctx.maxFrameLife / 1.16, rawLife) : rawLife;
   const size = (opts.size ?? 0.25) * ctx.sizeScale * 1.08;
   const speed = opts.speed ?? 0.35;
-  const dir1 = opts.dir1 || [-0.15, 0.55, -0.15];
-  const dir2 = opts.dir2 || [0.15, 1.0, 0.15];
-  const gravity = opts.gravity || [0, 0.12, 0];
+  const dir1 = opts.dir1 || DEFAULT_POINT_DIR1;
+  const dir2 = opts.dir2 || DEFAULT_POINT_DIR2;
+  const gravity = opts.gravity || DEFAULT_POINT_GRAVITY;
   const texture = opts.texture || ctx.aura.particle;
   const blend = opts.blend ?? ctx.aura.blend;
   const rawCount = opts.count ?? 1;
@@ -137,11 +162,7 @@ function emitPoint(ctx, x, y, z, opts = {}) {
     manualEmitCount: count,
     gravity,
     colorGradients: gradient,
-    velocityGradients: opts.velGrad || [
-      { timeFraction: 0, factor: 1.12, factor2: 1.2 },
-      { timeFraction: 0.45, factor: 0.78, factor2: 0.92 },
-      { timeFraction: 1, factor: 0.25, factor2: 0.42 },
-    ],
+    velocityGradients: opts.velGrad || DEFAULT_POINT_VEL_GRAD,
     blendMode: blend,
     hideDist: ctx.hideDist,
   });
@@ -150,6 +171,7 @@ function emitPoint(ctx, x, y, z, opts = {}) {
 /** Émission nette façon Bloxd-Particle-studio (`pos1 === pos2`, quasi-stationnaire)
  *  pour tracer des sceaux, étoiles, épées, spirographes et polyèdres impeccables. */
 function emitCrisp(ctx, x, y, z, opts = {}) {
+  if (shouldAbortEmit(ctx)) return;
   const rawLife = Math.max(0.09, (opts.life ?? 0.46) * (ctx.lifeScale || 1));
   const life = ctx.maxFrameLife ? Math.min(ctx.maxFrameLife / 1.09, rawLife) : rawLife;
   const size = (opts.size ?? 0.2) * ctx.sizeScale * 1.1;
@@ -173,13 +195,9 @@ function emitCrisp(ctx, x, y, z, opts = {}) {
     minSize: size * 0.9,
     maxSize: size * 1.12,
     manualEmitCount: count,
-    gravity: [0, 0, 0],
+    gravity: ZERO_GRAVITY,
     colorGradients: gradient,
-    velocityGradients: [
-      { timeFraction: 0, factor: 1.0, factor2: 1.0 },
-      { timeFraction: 0.6, factor: 0.55, factor2: 0.55 },
-      { timeFraction: 1, factor: 0.15, factor2: 0.15 },
-    ],
+    velocityGradients: DEFAULT_CRISP_VEL_GRAD,
     blendMode: blend,
     hideDist: ctx.hideDist,
   });

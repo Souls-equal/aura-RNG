@@ -16,9 +16,9 @@
  *   - Positions persistées dans `LobbyDb`, repositionnables en jeu via `/aura npc`.
  */
 
-import { DEFAULT_NPCS, NPC_CONFIG, PALETTE } from "../config.js";
+import { DEFAULT_NPCS, NPC_CONFIG, PALETTE, TICKS_PER_SECOND } from "../config.js";
 import { formatDuration } from "../utils/format.js";
-import { getNow, hasApi, reportError } from "../utils/safe.js";
+import { getNow, hasApi, isNearInterrupt, reportError } from "../utils/safe.js";
 import { bold, fitTextStyling, icon, sanitizeNameTag, t } from "../utils/text.js";
 import { playNpcAmbientRing } from "./auraShapes.js";
 import { playSound, showDialogue } from "./hud.js";
@@ -35,7 +35,11 @@ const lastInteractAt = new Map();
 /** playerId -> index de réplique dialogue */
 const dialogueCursor = new Map();
 
-let tickCounter = 0;
+const ENSURE_INTERVAL_MS = Math.max(250, Math.round((NPC_CONFIG.ensureIntervalTicks / TICKS_PER_SECOND) * 1000));
+const RING_INTERVAL_MS = Math.max(150, Math.round((NPC_CONFIG.ringIntervalTicks / TICKS_PER_SECOND) * 1000));
+
+let lastEnsureMs = 0;
+let lastRingMs = 0;
 let placementsLoaded = false;
 let lastMarketLabel = "";
 
@@ -325,16 +329,22 @@ export function refreshMarketNpcSubtitle() {
 }
 
 export function tickNpcs() {
-  tickCounter++;
-  if (tickCounter === 1 || tickCounter % NPC_CONFIG.ensureIntervalTicks === 0) {
+  const now = getNow();
+  if (lastEnsureMs === 0 || now < lastEnsureMs || now - lastEnsureMs >= ENSURE_INTERVAL_MS) {
+    lastEnsureMs = now;
     ensureNpcs();
   }
-  if (tickCounter % NPC_CONFIG.ringIntervalTicks === 0) {
-    const phase = tickCounter * 0.14;
-    for (const key of Object.keys(DEFAULT_NPCS)) {
-      if (!entityIds.has(key)) continue;
-      const placement = placements.get(key);
-      if (placement) playNpcAmbientRing(placement.position, DEFAULT_NPCS[key].ringColor, phase);
+  if (lastRingMs === 0) {
+    lastRingMs = now;
+  } else if (now < lastRingMs || now - lastRingMs >= RING_INTERVAL_MS) {
+    lastRingMs = now;
+    if (!isNearInterrupt()) {
+      const phase = (now / 1000) * 2.8;
+      for (const key of Object.keys(DEFAULT_NPCS)) {
+        if (!entityIds.has(key)) continue;
+        const placement = placements.get(key);
+        if (placement) playNpcAmbientRing(placement.position, DEFAULT_NPCS[key].ringColor, phase);
+      }
     }
   }
 }
@@ -351,7 +361,8 @@ export function resetNpcStateForTest() {
   placements.clear();
   lastInteractAt.clear();
   dialogueCursor.clear();
-  tickCounter = 0;
+  lastEnsureMs = 0;
+  lastRingMs = 0;
   placementsLoaded = false;
   lastMarketLabel = "";
 }

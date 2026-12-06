@@ -658,3 +658,74 @@ test("E2E : Sell By Rarity — menu déroulant par palier ('Common', 'Uncommon a
   assert.equal(h.getShopItems("p1", "sell").get("sell_low_tiers").canBuy, false);
   assert.deepEqual(h.logs, []);
 });
+
+test("E2E : horloges temps réel (Market & Events exacts même à 4 TPS) et priorité sur particules", () => {
+  const lobbyDb = new Map();
+  const h = createWorldHarness({ lobbyDb, customMath: makeSeededMath(9001) });
+  const p = h.addPlayer("owner", { dbId: "owner-db-1" });
+  h.context.AuraRNG.openMarket("owner");
+
+  const getMarketTimerText = () =>
+    extractText(h.getShopItems("owner", "market").get("market_info").buyButtonText).join("").trim();
+  const initialSlots = Array.from({ length: 6 }, (_, i) =>
+    extractText(h.getShopItems("owner", "market").get(`market_slot_${i}`).customTitle).join("").trim(),
+  );
+  assert.equal(getMarketTimerText(), "05:00");
+
+  // Simule un serveur fortement ralenti à 4 TPS (stepMs = 250 ms au lieu de 50 ms)
+  h.stepTicks(40, 250); // 10 s réelles en seulement 40 ticks (2 s si compté en ticks !)
+  assert.equal(getMarketTimerText(), "04:50", "Le timer Market doit suivre le temps réel à 4 TPS");
+  assert.equal(lobbyDb.get("activeEvent"), undefined, "Aucun event avant 45 s réelles");
+
+  // Avance jusqu'à 45 s réelles (35 s de plus = 140 ticks à 4 TPS) -> 1er event déclenché
+  h.stepTicks(140, 250);
+  assert.ok(lobbyDb.get("activeEvent"), "Le premier event doit démarrer à 45 s réelles même à 4 TPS");
+
+  // Lance Lunar Blessing (90 s réelles) et vérifie rappel à 01:00 + fin exacte à 90 s (à 4 TPS)
+  h.broadcasts.length = 0;
+  h.context.AuraRNG.startEvent("Lunar Blessing");
+  assert.equal(lobbyDb.get("activeEvent"), "Lunar Blessing");
+  h.stepTicks(120, 250); // 30 s écoulées -> reste 60 s -> rappel "ends in 01:00"
+  const reminderSeen = h.broadcasts.some((b) =>
+    /Lunar Blessing ends in 01:00/.test(extractText(b).join("")),
+  );
+  assert.ok(reminderSeen, "Le rappel d'event à 01:00 ne doit pas être raté à 4 TPS");
+  assert.equal(lobbyDb.get("activeEvent"), "Lunar Blessing");
+
+  h.stepTicks(240, 250); // +60 s = 90 s totales -> event terminé !
+  assert.equal(lobbyDb.get("activeEvent"), undefined, "Lunar Blessing doit finir après 90 s réelles à 4 TPS");
+
+  // Fin de rotation Market à 300 s réelles (10 + 35 + 30 + 60 = 135 s déjà écoulées -> +165 s = 660 ticks à 4 TPS)
+  h.stepTicks(660, 250);
+  const rotatedSlots = Array.from({ length: 6 }, (_, i) =>
+    extractText(h.getShopItems("owner", "market").get(`market_slot_${i}`).customTitle).join("").trim(),
+  );
+  assert.notDeepEqual(rotatedSlots, initialSlots, "Le Market doit restock après 300 s réelles à 4 TPS");
+  assert.equal(getMarketTimerText(), "05:00");
+
+  // Sous pression CPU (`isNearInterrupt() === true`) : timers continuent d'avancer et particules cèdent
+  h.context.playerCommand("owner", "/aura give Omniverse 1");
+  p.selectedSlot = 0;
+  p.crouching = true;
+  h.context.onPlayerClick("owner", false, 0, 0, 0, "Air", null);
+  p.crouching = false;
+
+  h.particles.length = 0;
+  h.api.isNearInterrupt = () => true;
+  h.stepTicks(20, 250); // 5 s réelles
+  assert.equal(getMarketTimerText(), "04:55", "Market doit avancer même quand isNearInterrupt() est actif");
+  assert.equal(h.particles.length, 0, "Les particules doivent céder sous pression CPU");
+  h.api.isNearInterrupt = () => false;
+
+  // Vérifie la cadence 10 Hz des particules (100 ms) à 20 TPS
+  h.particles.length = 0;
+  h.stepTicks(1, 50); // émet (plus de 100 ms depuis le dernier emit)
+  const firstBurst = h.particles.length;
+  assert.ok(firstBurst > 0);
+  h.stepTicks(1, 50); // +50 ms -> n'émet pas
+  assert.equal(h.particles.length, firstBurst, "Cadence 100 ms : 1 tick sur 2 à 20 TPS");
+  h.stepTicks(1, 50); // +100 ms -> ré-émet
+  assert.ok(h.particles.length > firstBurst);
+
+  assert.deepEqual(h.logs, []);
+});

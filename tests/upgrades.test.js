@@ -349,12 +349,14 @@ test("E2E Upgrades : sélecteur Aura Size (Options + /aura size), redimensionnem
     /Active: x1\.0 \(Normal\)/,
   );
 
-  // Mesure le rayon réel de particules entre LVL 0 et LVL 2 en tick de jeu
+  // Mesure le rayon réel de particules entre LVL 0 et LVL 2 en tick de jeu (ignore les anneaux PNJ à x=±6)
   const measureTickRadius = () => {
     h.particles.length = 0;
+    h.advanceTimeMs(100);
     h.stepTicks(1);
-    assert.ok(h.particles.length > 0);
-    return Math.max(...h.particles.map((pt) => Math.hypot(pt.pos1[0], pt.pos1[2])));
+    const playerPts = h.particles.filter((pt) => Math.hypot(pt.pos1[0], pt.pos1[2]) < 5.0);
+    assert.ok(playerPts.length > 0);
+    return Math.max(...playerPts.map((pt) => Math.hypot(pt.pos1[0], pt.pos1[2])));
   };
   const radiusNormal = measureTickRadius();
 

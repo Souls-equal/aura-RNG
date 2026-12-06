@@ -23,12 +23,12 @@
  *   AuraRNG.getBuyValue(auraName)        -> prix d'achat au Market en Coins
  */
 
-import { AURA_FX_CONFIG, PALETTE, TICKS_PER_SECOND } from "./config.js";
+import { AURA_FX_CONFIG, PALETTE } from "./config.js";
 import { AURAS, getAuraByName } from "./data/auras.js";
 import { getEventByName } from "./data/events.js";
 import { isAuraItem } from "./core/inventory.js";
 import { getAuraBuyValue, getAuraSellValue } from "./core/pricing.js";
-import { getOnlinePlayers, hasApi, isNearInterrupt, reportError } from "./utils/safe.js";
+import { getNow, getOnlinePlayers, hasApi, isNearInterrupt, reportError } from "./utils/safe.js";
 import { bold, BUDGET_MESSAGE, fitTextStyling, icon, sendChat, t } from "./utils/text.js";
 import * as auraShapes from "./game/auraShapes.js";
 import * as commands from "./game/commands.js";
@@ -68,12 +68,14 @@ if (hasApi("setCallbackValueFallback")) {
 }
 
 let bootDone = false;
-let particleTick = 0;
-let worldTicks = 0;
+let bootTimeMs = 0;
+let lastParticleEmitMs = 0;
+let particleFrameIndex = 0;
 
 function ensureBoot() {
   if (bootDone) return;
   bootDone = true;
+  bootTimeMs = getNow();
   events.loadEventState();
   market.initMarket(false);
   shop.ensureCategories();
@@ -109,47 +111,24 @@ tick = () => {
     reportError("boot", error);
   }
 
-  worldTicks++;
-  particleTick++;
+  const now = getNow();
 
-  // 1. File de tirages & Auto-Roll
+  // 1. File de tirages & Auto-Roll (toujours prioritaires)
   try {
     rolls.tickRolls();
   } catch (error) {
     reportError("tickRolls", error);
   }
 
-  // 2. Particules 3D des auras équipées (tous les ticks = 50 ms ; 2 ticks si lobby très peuplé)
+  // 2. Horloges temps réel (events + Aura Market) AVANT les particules lourdes
+  //    pour ne jamais être ralenties ni sautées en cas d'interruption CPU.
+  let eStatus = null;
   try {
-    const players = getOnlinePlayers();
-    const interval = players.length > AURA_FX_CONFIG.crowdedLobbyThreshold
-      ? AURA_FX_CONFIG.crowdedEmitEveryTicks
-      : AURA_FX_CONFIG.emitEveryTicks;
-    if (particleTick >= interval) {
-      particleTick = 0;
-      const timeSec = worldTicks / TICKS_PER_SECOND;
-      const offset = players.length > 0 ? worldTicks % players.length : 0;
-      for (let i = 0; i < players.length; i++) {
-        if (i > 0 && isNearInterrupt()) break;
-        const playerId = players[(i + offset) % players.length];
-        const aura = store.getEquippedAura(playerId);
-        if (!aura) continue;
-        const sizeMult = store.getAuraSizeMultiplier(playerId);
-        auraShapes.renderAuraFrame(playerId, aura, timeSec, players.length, sizeMult);
-      }
-    }
-  } catch (error) {
-    reportError("tickParticles", error);
-  }
-
-  // 3. Événements mondiaux
-  try {
-    events.tickEvents(refreshAllHuds);
+    eStatus = events.tickEvents(refreshAllHuds);
   } catch (error) {
     reportError("tickEvents", error);
   }
 
-  // 4. Shop périodique (6 auras aléatoires) + synchro HUD 1x/s
   try {
     const mStatus = market.tickMarket();
     if (mStatus.restocked) {
@@ -160,12 +139,26 @@ tick = () => {
       shop.tickOpenMarketTimers();
       npcs.refreshMarketNpcSubtitle();
       refreshAllHuds();
+    } else if (eStatus && eStatus.secondElapsed && !eStatus.changed) {
+      refreshAllHuds();
     }
   } catch (error) {
     reportError("tickMarket", error);
   }
 
-  // 5. PNJ interactifs & podiums par serveur
+  // 3. Auto-effacement des dialogues PNJ & bouclage musique ambiante
+  try {
+    hud.tickDialogues();
+  } catch (error) {
+    reportError("tickDialogues", error);
+  }
+  try {
+    music.tickMusic();
+  } catch (error) {
+    reportError("tickMusic", error);
+  }
+
+  // 4. PNJ interactifs & podiums par serveur
   try {
     npcs.tickNpcs();
   } catch (error) {
@@ -177,16 +170,33 @@ tick = () => {
     reportError("tickPodium", error);
   }
 
-  // 6. Auto-effacement des dialogues PNJ & bouclage musique ambiante
+  // 5. Particules 3D des auras équipées en dernier, cadencées en ms réelles
+  //    (100 ms = 10 Hz ; 150 ms si lobby peuplé) avec coupe-circuit `isNearInterrupt`.
   try {
-    hud.tickDialogues();
+    const players = getOnlinePlayers();
+    const intervalMs = players.length > AURA_FX_CONFIG.crowdedLobbyThreshold
+      ? AURA_FX_CONFIG.crowdedEmitIntervalMs
+      : AURA_FX_CONFIG.emitIntervalMs;
+    if (
+      (lastParticleEmitMs === 0 || now < lastParticleEmitMs || now - lastParticleEmitMs >= intervalMs) &&
+      !isNearInterrupt()
+    ) {
+      lastParticleEmitMs = now;
+      particleFrameIndex++;
+      if (now < bootTimeMs) bootTimeMs = now;
+      const timeSec = (now - bootTimeMs) / 1000;
+      const offset = players.length > 0 ? particleFrameIndex % players.length : 0;
+      for (let i = 0; i < players.length; i++) {
+        if (i > 0 && isNearInterrupt()) break;
+        const playerId = players[(i + offset) % players.length];
+        const aura = store.getEquippedAura(playerId);
+        if (!aura) continue;
+        const sizeMult = store.getAuraSizeMultiplier(playerId);
+        auraShapes.renderAuraFrame(playerId, aura, timeSec, players.length, sizeMult);
+      }
+    }
   } catch (error) {
-    reportError("tickDialogues", error);
-  }
-  try {
-    music.tickMusic();
-  } catch (error) {
-    reportError("tickMusic", error);
+    reportError("tickParticles", error);
   }
 };
 
