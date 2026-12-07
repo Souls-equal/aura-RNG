@@ -46,7 +46,7 @@ test("Les 80 formes d'auras émettent des particules valides sur toutes les sous
       emitted.length = 0;
       renderAuraFrame("p1", aura, 1.0 + f * 0.15, 1);
       assert.ok(emitted.length >= 1, `La forme ${shape} (frame ${f}) n'a émis aucune particule`);
-      assert.ok(emitted.length <= 95, `Trop d'appels playParticleEffect sur ${shape} (${aura.name}): ${emitted.length}`);
+      assert.ok(emitted.length <= 160, `Trop d'appels playParticleEffect sur ${shape} (${aura.name}): ${emitted.length}`);
 
       for (const fx of emitted) {
         assert.ok(texturesSet.has(fx.texture), `Texture invalide sur ${shape}: ${fx.texture}`);
@@ -72,12 +72,15 @@ test("Les 80 formes d'auras émettent des particules valides sur toutes les sous
     }
   }
 
-  // Vérifie le budget de particules d'Omniverse (1/100M) + célébrations rares
+  // Vérifie le budget de particules d'Omniverse (1/100M) + mode lobby peuplé + célébrations rares
   const omniverse = getAuraByName("Omniverse");
   for (let f = 0; f < 6; f++) {
     emitted.length = 0;
     renderAuraFrame("p1", omniverse, f * 0.15, 1);
-    assert.ok(emitted.length <= 95, `Omniverse frame ${f} trop lourde: ${emitted.length}`);
+    assert.ok(emitted.length <= 160, `Omniverse frame ${f} trop lourde: ${emitted.length}`);
+    emitted.length = 0;
+    renderAuraFrame("p1_crowd", omniverse, f * 0.15, 12, 1.6);
+    assert.ok(emitted.length <= 90, `Omniverse crowded frame ${f} trop lourde: ${emitted.length}`);
   }
   emitted.length = 0;
   playRollCelebration("p1", omniverse);
@@ -233,9 +236,69 @@ test("Aucune des 270 auras (même géantes) ne s'enfonce sous le sol et Sovereig
         log: () => {},
       };
       renderAuraFrame("p_ground_" + aura.name, aura, f * 0.27, 1);
+      renderAuraFrame("p_ground_max_" + aura.name, aura, f * 0.27, 1, 1.6);
     }
     assert.ok(minY >= -0.15, `${aura.name} (${aura.shape}, ${aura.scale}x) clippe sous le sol : minY=${minY.toFixed(2)}`);
   }
   delete globalThis.api;
   assert.ok(maxSovereignH >= 15.0, `Sovereign doit culminer >= 15 blocs, obtenu ${maxSovereignH.toFixed(2)}`);
 });
+
+test("Densité adaptative & traits nets : plus de particules quand la taille grandit, durée de vie >= 0.44 s et quinconce", () => {
+  const sample = (auraName, sizeMult = 1.0, frames = 6, online = 1) => {
+    const aura = getAuraByName(auraName);
+    const emitted = [];
+    globalThis.api = {
+      getPosition: () => [0, 0, 0],
+      getPlayerFacingInfo: () => ({ dir: [0, 0, 1] }),
+      playParticleEffect: (o) => emitted.push(o),
+      log: () => {},
+    };
+    const pid = `p_dens_${auraName}_${sizeMult}_${online}`;
+    let calls = 0;
+    let particles = 0;
+    const perFrame = [];
+    for (let f = 0; f < frames; f++) {
+      emitted.length = 0;
+      renderAuraFrame(pid, aura, 1.0, online, sizeMult);
+      calls += emitted.length;
+      particles += emitted.reduce((sum, o) => sum + o.manualEmitCount, 0);
+      perFrame.push([...emitted]);
+    }
+    delete globalThis.api;
+    return { calls, particles, perFrame };
+  };
+
+  // Même forme (`floatingKatana`), rareté croissante -> plus d'appels & plus de particules
+  const smallKatana = sample("Wooden Katana", 1.0);
+  const mythicKatana = sample("Shogun", 1.0);
+  const sovKatana = sample("Divine Shogun", 1.0);
+  assert.ok(mythicKatana.calls > smallKatana.calls, `Shogun (${mythicKatana.calls}) > Wooden Katana (${smallKatana.calls})`);
+  assert.ok(sovKatana.calls > mythicKatana.calls, `Divine Shogun (${sovKatana.calls}) > Shogun (${mythicKatana.calls})`);
+  assert.ok(sovKatana.particles > mythicKatana.particles && mythicKatana.particles > smallKatana.particles);
+
+  // Même aura, upgrade `Aura Size` x1.0 -> x1.6 -> plus d'appels ET plus de particules
+  for (const name of ["Ronin", "Dimension", "Chronos", "Omniverse"]) {
+    const base = sample(name, 1.0);
+    const big = sample(name, 1.6);
+    assert.ok(big.calls > base.calls, `${name} x1.6 (${big.calls}c) doit émettre plus d'appels que x1.0 (${base.calls}c)`);
+    assert.ok(big.particles > base.particles, `${name} x1.6 (${big.particles}p) doit émettre plus de particules que x1.0 (${base.particles}p)`);
+  }
+
+  // Les traits `emitCrisp` (pos1 === pos2) vivent >= 0.44 s (<= 0.70 s) pour garder les sous-frames visibles ensemble
+  const seraph = sample("Seraph", 1.0, 2);
+  const crispFx = seraph.perFrame[0].filter(
+    (o) => o.pos1[0] === o.pos2[0] && o.pos1[1] === o.pos2[1] && o.pos1[2] === o.pos2[2],
+  );
+  assert.ok(crispFx.length >= 20, "Seraph doit tracer des lignes nettes emitCrisp");
+  for (const o of crispFx) {
+    assert.ok(o.maxLifeTime >= 0.44 && o.maxLifeTime <= 0.7, `Lifetime crisp hors plage: ${o.maxLifeTime}`);
+  }
+
+  // Quinconce inter-frames : à temps figé, deux passages d'une même parité sur `Sand Pyramid`
+  // placent les points intérieurs des arêtes à des positions distinctes (double la netteté des traits)
+  const pyr = sample("Sand Pyramid", 1.0, 4);
+  const sig = (arr) => arr.map((o) => o.pos1.map((v) => v.toFixed(3)).join(",")).join("|");
+  assert.notEqual(sig(pyr.perFrame[0]), sig(pyr.perFrame[2]), "Les traits doivent être décalés en quinconce entre cycles");
+});
+

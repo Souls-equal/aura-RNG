@@ -110,8 +110,9 @@ export const AURA_FX_CONFIG = {
   emitIntervalMs: 100,
   /** Cadence adoucie quand le lobby est peuplé (150 ms ≈ 6.7 Hz). */
   crowdedEmitIntervalMs: 150,
-  /** Multiplicateur de durée de vie des particules d'auras (plus court = suit le joueur sans traînée). */
-  particleLifeScale: 0.38,
+  /** Multiplicateur de durée de vie des particules d'auras (calibré pour garder
+   *  toutes les sous-frames entrelacées visibles ensemble sans longue traînée, <= 0.67 s). */
+  particleLifeScale: 0.56,
   /** Bornes automatiques de taille selon la rareté (`1/2` -> `1/100,000,000`). */
   minRarityScale: 0.7,
   maxRarityScale: 6.2,
