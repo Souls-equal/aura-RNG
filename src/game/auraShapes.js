@@ -79,17 +79,18 @@ function mixWhite(rgb, amount) {
   ];
 }
 
-/** Dégradé 5 paliers vif et lumineux : apparition nette dès `t=0` (crucial avec
- *  les durées de vie courtes), flash cœur brillant, corps saturé et fondu doux. */
-function makeColorGradient(c1, c2, c3, peakAlpha = 0.96) {
-  const hot1 = mixWhite(c1, 0.28);
-  const hot2 = mixWhite(c2, 0.18);
+/** Dégradé 5 paliers vif et net : plateau lumineux soutenu de `t=0` à `t=0.66`
+ *  (indispensable pour que les traits entrelacés forment des lignes continues)
+ *  suivi d'un fondu franc sans voile brumeux. */
+function makeColorGradient(c1, c2, c3, peakAlpha = 0.98) {
+  const hot1 = mixWhite(c1, 0.34);
+  const hot2 = mixWhite(c2, 0.22);
   const peak = Math.min(1, peakAlpha);
   return [
-    { timeFraction: 0.0, minColor: rgba(c1, peak * 0.72), maxColor: rgba(hot1, 1.0) },
-    { timeFraction: 0.18, minColor: rgba(hot1, peak * 0.92), maxColor: rgba(hot2, 1.0) },
-    { timeFraction: 0.5, minColor: rgba(c2, peak * 0.88), maxColor: rgba(hot2, peak) },
-    { timeFraction: 0.82, minColor: rgba(c3, 0.34), maxColor: rgba(c3, 0.66) },
+    { timeFraction: 0.0, minColor: rgba(hot1, peak * 0.9), maxColor: rgba(hot1, 1.0) },
+    { timeFraction: 0.22, minColor: rgba(hot1, peak * 0.98), maxColor: rgba(hot2, 1.0) },
+    { timeFraction: 0.66, minColor: rgba(c2, peak * 0.9), maxColor: rgba(hot2, peak * 0.96) },
+    { timeFraction: 0.88, minColor: rgba(c3, 0.32), maxColor: rgba(c3, 0.56) },
     { timeFraction: 1.0, minColor: rgba(c3, 0.0), maxColor: rgba(c3, 0.0) },
   ];
 }
@@ -99,19 +100,19 @@ function makeCoreGradient(c1, c2) {
   const spark = mixWhite(c1, 0.68);
   const bloom = mixWhite(c2 || c1, 0.36);
   return [
-    { timeFraction: 0.0, minColor: rgba(spark, 0.92), maxColor: rgba([255, 255, 255], 1.0) },
-    { timeFraction: 0.32, minColor: rgba(bloom, 0.9), maxColor: rgba(spark, 1.0) },
-    { timeFraction: 0.78, minColor: rgba(c1, 0.35), maxColor: rgba(bloom, 0.62) },
+    { timeFraction: 0.0, minColor: rgba(spark, 0.96), maxColor: rgba([255, 255, 255], 1.0) },
+    { timeFraction: 0.42, minColor: rgba(bloom, 0.94), maxColor: rgba(spark, 1.0) },
+    { timeFraction: 0.78, minColor: rgba(c1, 0.38), maxColor: rgba(bloom, 0.64) },
     { timeFraction: 1.0, minColor: rgba(c2 || c1, 0.0), maxColor: rgba(c2 || c1, 0.0) },
   ];
 }
 
 function makeSolidGradient(rgb, peakAlpha = 0.98) {
-  const bright = mixWhite(rgb, 0.24);
+  const bright = mixWhite(rgb, 0.28);
   const peak = Math.min(1, peakAlpha);
   return [
-    { timeFraction: 0.0, minColor: rgba(rgb, peak * 0.85), maxColor: rgba(bright, 1.0) },
-    { timeFraction: 0.58, minColor: rgba(bright, peak * 0.92), maxColor: rgba(bright, peak) },
+    { timeFraction: 0.0, minColor: rgba(rgb, peak * 0.94), maxColor: rgba(bright, 1.0) },
+    { timeFraction: 0.7, minColor: rgba(bright, peak * 0.94), maxColor: rgba(bright, peak) },
     { timeFraction: 1.0, minColor: rgba(rgb, 0.0), maxColor: rgba(rgb, 0.0) },
   ];
 }
@@ -128,37 +129,38 @@ function hideDistFor(chance) {
 /** Palette d'émission dynamique (pour effets organiques/fluides). */
 function emitPoint(ctx, x, y, z, opts = {}) {
   if (shouldAbortEmit(ctx)) return;
-  const jitter = opts.jitter ?? 0.055;
-  const rawLife = Math.max(0.08, (opts.life ?? 0.42) * (ctx.lifeScale || 1));
-  const life = ctx.maxFrameLife ? Math.min(ctx.maxFrameLife / 1.16, rawLife) : rawLife;
-  const size = (opts.size ?? 0.25) * ctx.sizeScale * 1.08;
-  const speed = opts.speed ?? 0.35;
+  const jitter = opts.jitter ?? 0.032;
+  const rawLife = Math.max(0.12, (opts.life ?? 0.44) * (ctx.lifeScale || 1));
+  const life = ctx.maxFrameLife ? Math.min(ctx.maxFrameLife / 1.15, rawLife) : rawLife;
+  const size = (opts.size ?? 0.24) * ctx.sizeScale * 0.98;
+  const speed = opts.speed ?? 0.32;
   const dir1 = opts.dir1 || DEFAULT_POINT_DIR1;
   const dir2 = opts.dir2 || DEFAULT_POINT_DIR2;
   const gravity = opts.gravity || DEFAULT_POINT_GRAVITY;
   const texture = opts.texture || ctx.aura.particle;
   const blend = opts.blend ?? ctx.aura.blend;
   const rawCount = opts.count ?? 1;
-  // Double/épaissit sans aucun appel API supplémentaire (plus volumétrique & lumineux)
+  // Épaissit les éclats sans appel API supplémentaire (un peu plus dense quand l'aura grandit)
+  const scaleBonus = !ctx.crowded && ctx.s >= 3.2 ? 1.25 : 1.0;
   const count = ctx.crowded
     ? rawCount
     : rawCount === 1
-      ? (opts.single ? 1 : 2)
-      : Math.min(8, Math.round(rawCount * 1.4));
+      ? (opts.single ? 1 : (ctx.s >= 2.8 ? 3 : 2))
+      : Math.min(8, Math.round(rawCount * 1.4 * scaleBonus));
   const gradient = opts.gradient || ctx.gradient;
 
   api.playParticleEffect({
     dir1,
     dir2,
     pos1: [x - jitter, Math.max(ctx.py, y - jitter), z - jitter],
-    pos2: [x + jitter, y + jitter, z + jitter],
+    pos2: [x + jitter, Math.max(ctx.py + 0.02, y + jitter), z + jitter],
     texture,
-    minLifeTime: life * 0.76,
-    maxLifeTime: life * 1.15,
-    minEmitPower: speed * 0.52,
-    maxEmitPower: speed * 1.08,
-    minSize: size * 0.76,
-    maxSize: size * 1.22,
+    minLifeTime: life * 0.8,
+    maxLifeTime: life * 1.14,
+    minEmitPower: speed * 0.48,
+    maxEmitPower: speed * 0.95,
+    minSize: size * 0.82,
+    maxSize: size * 1.14,
     manualEmitCount: count,
     gravity,
     colorGradients: gradient,
@@ -169,18 +171,26 @@ function emitPoint(ctx, x, y, z, opts = {}) {
 }
 
 /** Émission nette façon Bloxd-Particle-studio (`pos1 === pos2`, quasi-stationnaire)
- *  pour tracer des sceaux, étoiles, épées, spirographes et polyèdres impeccables. */
+ *  pour tracer des sceaux, étoiles, épées, spirographes et polyèdres au scalpel. */
 function emitCrisp(ctx, x, y, z, opts = {}) {
   if (shouldAbortEmit(ctx)) return;
-  const rawLife = Math.max(0.09, (opts.life ?? 0.46) * (ctx.lifeScale || 1));
-  const life = ctx.maxFrameLife ? Math.min(ctx.maxFrameLife / 1.09, rawLife) : rawLife;
-  const size = (opts.size ?? 0.2) * ctx.sizeScale * 1.1;
-  const driftY = opts.driftY ?? 0.02;
+  const scaledLife = (opts.life ?? 0.5) * (ctx.lifeScale || 1);
+  // Plancher de durée de vie pour que toutes les sous-frames entrelacées (2 à 4)
+  // restent visibles en même temps et dessinent des lignes continues.
+  const floorLife = ctx.minCrispLife || 0.1;
+  const rawLife = Math.max(floorLife, scaledLife);
+  const life = ctx.maxFrameLife ? Math.min(ctx.maxFrameLife / 1.07, rawLife) : rawLife;
+  const crispScale = ctx.crispSizeScale || ctx.sizeScale;
+  const size = (opts.size ?? 0.2) * crispScale * 0.96;
+  const driftY = opts.driftY ?? 0.015;
   const texture = opts.texture || ctx.aura.particle;
   const blend = opts.blend ?? ctx.aura.blend;
   const gradient = opts.gradient || ctx.gradient;
-  const count = opts.count ?? 1;
-  const p = [x, y, z];
+  // Double particule superposée au point EXACT (zéro dispersion) sur les traits moyens/grands
+  // pour des lignes beaucoup plus lumineuses et remarquables sans coût API supplémentaire.
+  const count = opts.count ?? (!ctx.crowded && ctx.s >= 1.35 ? (ctx.s >= 4.2 ? 3 : 2) : 1);
+  const p = [x, Math.max(ctx.py + 0.06, y), z];
+  const isRising = driftY > 0.05;
 
   api.playParticleEffect({
     dir1: [0, driftY, 0],
@@ -188,12 +198,12 @@ function emitCrisp(ctx, x, y, z, opts = {}) {
     pos1: p,
     pos2: p,
     texture,
-    minLifeTime: life * 0.9,
-    maxLifeTime: life * 1.08,
-    minEmitPower: driftY > 0.04 ? 0.16 : 0.01,
-    maxEmitPower: driftY > 0.04 ? 0.28 : 0.025,
-    minSize: size * 0.9,
-    maxSize: size * 1.12,
+    minLifeTime: life * 0.94,
+    maxLifeTime: life * 1.06,
+    minEmitPower: isRising ? 0.1 : 0.003,
+    maxEmitPower: isRising ? 0.18 : 0.01,
+    minSize: size * 0.94,
+    maxSize: size * 1.06,
     manualEmitCount: count,
     gravity: ZERO_GRAVITY,
     colorGradients: gradient,
@@ -203,30 +213,53 @@ function emitCrisp(ctx, x, y, z, opts = {}) {
   });
 }
 
-/** Trace un segment net entre deux points 3D (avec entrelacement optionnel). */
+/** Calcule le nombre de pas adaptés à la taille de l'aura et à la longueur réelle du trait. */
+function adaptLineSteps(ctx, baseSteps, length3d, maxCap = 12) {
+  const base = Math.max(1, baseSteps);
+  if (ctx.crowded) return base;
+  const ld = ctx.lineDensity || 1;
+  const byScale = Math.round(base * ld);
+  // Espacement cible entre deux points sur une même frame (divisé par 2 grâce au
+  // quinconce inter-frames !). Plus le segment est long (rareté OU Aura Size),
+  // plus on ajoute de points pour garder un trait continu sans nuage.
+  const spacing = 0.55 + Math.max(0, (ctx.s || 1) - 0.7) * 0.16;
+  const byLen = length3d > 0 ? Math.ceil(length3d / spacing) : base;
+  const multCap = base <= 2 ? Math.min(1.6, ld) : Math.min(2.05, ld * 1.15);
+  const maxByBase = Math.max(base, Math.round(base * multCap));
+  return Math.max(base, Math.min(maxCap, maxByBase, Math.max(byScale, byLen)));
+}
+
+/** Trace un segment net entre deux points 3D (densité adaptée à la taille + quinconce
+ *  demi-pas inter-frames pour combler les intervalles et tracer un trait continu). */
 function emitSegment(ctx, a, b, steps, opts = {}) {
-  const n = Math.max(1, steps);
+  const dx = b[0] - a[0];
+  const dy = b[1] - a[1];
+  const dz = b[2] - a[2];
+  const len = Math.hypot(dx, dy, dz);
+  const n = opts.fixedSteps ? Math.max(1, steps) : adaptLineSteps(ctx, steps, len, 13);
   const start = opts.skipStart ? 1 : 0;
   const end = opts.includeEnd ? n : n - 1;
+  const halfShift = opts.noStagger || n < 3 ? 0 : (((ctx.frame || 0) >> 1) & 1) * (0.48 / n);
   for (let i = start; i <= end; i++) {
-    const f = i / n;
-    emitCrisp(
-      ctx,
-      a[0] + (b[0] - a[0]) * f,
-      a[1] + (b[1] - a[1]) * f,
-      a[2] + (b[2] - a[2]) * f,
-      opts,
-    );
+    const isEndpoint = i === 0 || i === n;
+    const f = isEndpoint ? i / n : Math.min(0.99, i / n + halfShift);
+    emitCrisp(ctx, a[0] + dx * f, a[1] + dy * f, a[2] + dz * f, opts);
   }
 }
 
-/** Trace un arc de Bézier quadratique net `p0 -> p1 (contrôle) -> p2`. */
+/** Trace un arc de Bézier quadratique net `p0 -> p1 (contrôle) -> p2` (densité adaptée
+ *  à la longueur de corde/contrôle + quinconce demi-pas inter-frames). */
 function emitArc(ctx, p0, p1, p2, steps, opts = {}) {
-  const n = Math.max(2, steps);
+  const l1 = Math.hypot(p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]);
+  const l2 = Math.hypot(p2[0] - p1[0], p2[1] - p1[1], p2[2] - p1[2]);
+  const approxLen = (l1 + l2) * 0.88;
+  const n = opts.fixedSteps ? Math.max(2, steps) : Math.max(2, adaptLineSteps(ctx, steps, approxLen, 13));
   const start = opts.skipStart ? 1 : 0;
   const end = opts.includeEnd ? n : n - 1;
+  const halfShift = opts.noStagger || n < 3 ? 0 : (((ctx.frame || 0) >> 1) & 1) * (0.48 / n);
   for (let i = start; i <= end; i++) {
-    const t = i / n;
+    const isEndpoint = i === 0 || i === n;
+    const t = isEndpoint ? i / n : Math.min(0.99, i / n + halfShift);
     const u = 1 - t;
     const x = u * u * p0[0] + 2 * u * t * p1[0] + t * t * p2[0];
     const y = u * u * p0[1] + 2 * u * t * p1[1] + t * t * p2[1];
@@ -235,22 +268,41 @@ function emitArc(ctx, p0, p1, p2, steps, opts = {}) {
   }
 }
 
-/** Trace un cercle horizontal net (option `phase`/`stride` pour entrelacement). */
+/** Adapte le nombre total de points d'un anneau selon son vrai rayon (évite le double-scaling
+ *  quand l'appelant a déjà utilisé `scaledCount`). */
+function adaptRingPoints(ctx, radius, totalPoints, stride) {
+  const base = Math.max(4, totalPoints);
+  if (ctx.crowded) return base;
+  const circ = TAU * Math.abs(radius);
+  const ld = ctx.lineDensity || 1;
+  const targetSpacing = 0.56 + Math.max(0, (ctx.s || 1) - 0.7) * 0.16;
+  const desired = Math.ceil(circ / targetSpacing);
+  const maxPerFrame = Math.min(16, Math.max(Math.ceil(base / stride) + 1, Math.round((base / stride) * Math.min(1.65, ld))));
+  return Math.max(base, Math.min(maxPerFrame * stride, desired));
+}
+
+/** Trace un cercle horizontal net (densité adaptée au rayon + quinconce entre cycles). */
 function emitFlatRing(ctx, radius, y, totalPoints, rot, opts = {}) {
   const stride = opts.stride ?? 1;
+  const n = adaptRingPoints(ctx, radius, totalPoints, stride);
   const phase = (opts.phase ?? 0) % stride;
-  for (let i = phase; i < totalPoints; i += stride) {
-    const a = (i / totalPoints) * TAU + rot;
+  const cycle = Math.floor((ctx.frame || 0) / Math.max(1, stride));
+  const subAngle = opts.noStagger ? 0 : ((cycle & 1) * 0.5) * (TAU / n);
+  for (let i = phase; i < n; i += stride) {
+    const a = (i / n) * TAU + rot + subAngle;
     emitCrisp(ctx, ctx.px + Math.cos(a) * radius, ctx.py + y, ctx.pz + Math.sin(a) * radius, opts);
   }
 }
 
-/** Trace un anneau incliné 3D (`yaw`, `pitch`, `spin`) avec garde-fou sol. */
+/** Trace un anneau incliné 3D (`yaw`, `pitch`, `spin`) avec garde-fou sol et quinconce. */
 function emitTiltedRing(ctx, radius, cy, totalPoints, yaw, pitch, spin, opts = {}) {
   const stride = opts.stride ?? 1;
+  const n = adaptRingPoints(ctx, radius, totalPoints, stride);
   const phase = (opts.phase ?? 0) % stride;
-  for (let i = phase; i < totalPoints; i += stride) {
-    const a = (i / totalPoints) * TAU + spin;
+  const cycle = Math.floor((ctx.frame || 0) / Math.max(1, stride));
+  const subAngle = opts.noStagger ? 0 : ((cycle & 1) * 0.5) * (TAU / n);
+  for (let i = phase; i < n; i += stride) {
+    const a = (i / n) * TAU + spin + subAngle;
     const [rx, ry, rz] = rotYX(Math.cos(a) * radius, 0, Math.sin(a) * radius, yaw, pitch);
     emitCrisp(ctx, ctx.px + rx, Math.max(ctx.py + 0.14, cy + ry), ctx.pz + rz, opts);
   }
@@ -273,11 +325,12 @@ function emitStarSeal(ctx, radius, points, step, y, rot, ptsPerEdge, opts = {}) 
 /** Trace un anneau tressé double brin (`twisted-ring` de Bloxd-Particle-studio). */
 function emitTwistedRing(ctx, radius, amp, twists, y, totalPoints, rot, opts = {}) {
   const stride = opts.stride ?? 1;
+  const n = adaptRingPoints(ctx, radius, totalPoints, stride);
   const phase = (opts.phase ?? 0) % stride;
   const strand = opts.strand ?? 0;
-  for (let i = phase; i < totalPoints; i += stride) {
-    const a = (i / totalPoints) * TAU + rot;
-    const b = twists * (i / totalPoints) * TAU + Math.PI * strand;
+  for (let i = phase; i < n; i += stride) {
+    const a = (i / n) * TAU + rot;
+    const b = twists * (i / n) * TAU + Math.PI * strand;
     const r = radius + amp * Math.cos(b);
     const vy = amp * Math.sin(b);
     emitCrisp(ctx, ctx.px + Math.cos(a) * r, ctx.py + y + vy, ctx.pz + Math.sin(a) * r, opts);
@@ -469,7 +522,7 @@ const SHAPES = {
           driftY: 0.03,
         });
         if (i % 2 === 0) {
-          emitCrisp(ctx, x, yUpper - (0.34 + u * 0.34) * ctx.s, z, {
+          emitCrisp(ctx, x, Math.max(ctx.py + 0.14, yUpper - (0.34 + u * 0.34) * ctx.s), z, {
             size: 0.18,
             life: 0.4,
             texture: ctx.aura.accentParticle,
@@ -494,7 +547,7 @@ const SHAPES = {
         const back = -(0.34 + u * 0.44 + flap * u) * ctx.s;
         const x = ctx.px + basis.rx * (side * spread) + basis.fx * back;
         const z = ctx.pz + basis.rz * (side * spread) + basis.fz * back;
-        const y = ctx.py + 1.05 + ridge + hornDip;
+        const y = Math.max(ctx.py + 0.14, ctx.py + 1.05 + ridge + hornDip);
         emitCrisp(ctx, x, y, z, {
           size: 0.22,
           life: 0.42,
@@ -843,7 +896,7 @@ const SHAPES = {
       const lz = (aScale * Math.sin(th) * Math.cos(th)) / denom;
       const wx = ctx.px + lx * cr - lz * sr;
       const wz = ctx.pz + lx * sr + lz * cr;
-      const wy = ctx.py + 1.2 + Math.sin(th * 2 + ctx.t) * 0.28 * ctx.s * 0.65;
+      const wy = Math.max(ctx.py + 0.14, ctx.py + 1.2 + Math.sin(th * 2 + ctx.t) * 0.28 * ctx.s * 0.65);
       emitCrisp(ctx, wx, wy, wz, {
         size: 0.21,
         life: 0.48,
@@ -2644,7 +2697,7 @@ const SHAPES = {
       ];
     };
 
-    const steps = 16;
+    const steps = scaledCount(18, ctx.lineDensity, 14);
     const startA = -Math.PI * 0.72;
     const endA = Math.PI * 0.72;
     // Arc extérieur (entrelacé sur 2 frames)
@@ -2660,8 +2713,9 @@ const SHAPES = {
     // Arc intérieur décalé -> dessine les 2 pointes effilées du croissant
     const rIn = r * 0.82;
     const shiftX = r * 0.36;
-    for (let i = (ctx.frame + 1) % 2; i <= steps - 2; i += 2) {
-      const a = startA * 0.84 + (i / (steps - 2)) * (endA * 1.68);
+    const inSteps = Math.max(10, steps - 2);
+    for (let i = (ctx.frame + 1) % 2; i <= inSteps; i += 2) {
+      const a = startA * 0.84 + (i / inSteps) * (endA * 1.68);
       const p = toW(Math.cos(a) * rIn - shiftX, Math.sin(a) * rIn);
       emitCrisp(ctx, p[0], p[1], p[2], {
         size: 0.2,
@@ -2701,10 +2755,11 @@ const SHAPES = {
     const k = 0.072 * scale * pulse;
     const back = -0.66 * Math.max(0.85, ctx.s * 0.72);
     const cy = ctx.py + 1.56 + 0.45 * scale;
-    const total = 24;
+    const total = scaledCount(26, ctx.lineDensity, 20);
+    const subU = (((ctx.frame >> 1) & 1) * 0.5) * (TAU / total);
 
     for (let i = ctx.frame % 2; i < total; i += 2) {
-      const u = (i / total) * TAU;
+      const u = (i / total) * TAU + subU;
       const su = Math.sin(u);
       const hx = 16 * su * su * su * k;
       const hy = (13 * Math.cos(u) - 5 * Math.cos(2 * u) - 2 * Math.cos(3 * u) - Math.cos(4 * u)) * k;
@@ -2723,8 +2778,9 @@ const SHAPES = {
     }
     // Petit cœur intérieur en contre-pulsation
     const ki = k * 0.52;
-    for (let i = ctx.frame % 3; i < 12; i += 3) {
-      const u = (i / 12) * TAU;
+    const innerTotal = scaledCount(14, ctx.lineDensity, 10);
+    for (let i = ctx.frame % 3; i < innerTotal; i += 3) {
+      const u = (i / innerTotal) * TAU;
       const su = Math.sin(u);
       const hx = 16 * su * su * su * ki;
       const hy = (13 * Math.cos(u) - 5 * Math.cos(2 * u) - 2 * Math.cos(3 * u) - Math.cos(4 * u)) * ki;
@@ -3111,8 +3167,9 @@ const SHAPES = {
     }
     // Vague sinusoïdale circulaire au sol
     const r = 1.25 * scale;
-    for (let i = ctx.frame % 2; i < 16; i += 2) {
-      const a = (i / 16) * TAU + ctx.t * 1.3;
+    const waveN = scaledCount(18, ctx.lineDensity, 12);
+    for (let i = ctx.frame % 2; i < waveN; i += 2) {
+      const a = (i / waveN) * TAU + ctx.t * 1.3;
       const wy = 0.18 + Math.max(0, Math.sin(a * 4 - ctx.t * 4.5)) * 0.28 * scale;
       emitCrisp(ctx, ctx.px + Math.cos(a) * r, ctx.py + wy, ctx.pz + Math.sin(a) * r, {
         size: 0.18,
@@ -3137,9 +3194,10 @@ const SHAPES = {
     ];
 
     // Anneau dorsal principal
-    const ringPts = 20;
+    const ringPts = scaledCount(22, ctx.lineDensity, 16);
+    const subA = (((ctx.frame >> 1) & 1) * 0.5) * (TAU / ringPts);
     for (let i = ctx.frame % 2; i < ringPts; i += 2) {
-      const a = (i / ringPts) * TAU + ctx.t * 0.35;
+      const a = (i / ringPts) * TAU + ctx.t * 0.35 + subA;
       const p = toW(Math.cos(a) * r, Math.sin(a) * r);
       emitCrisp(ctx, p[0], p[1], p[2], {
         size: 0.19,
@@ -3215,8 +3273,9 @@ const SHAPES = {
     }
     // Iris circulaire + pupille verticale rayonnante
     const ir = eh * 0.56;
-    for (let i = ctx.frame % 2; i < 10; i += 2) {
-      const a = (i / 10) * TAU;
+    const irisN = scaledCount(12, ctx.lineDensity, 8);
+    for (let i = ctx.frame % 2; i < irisN; i += 2) {
+      const a = (i / irisN) * TAU;
       const p = toW(Math.cos(a) * ir, Math.sin(a) * ir);
       emitCrisp(ctx, p[0], p[1], p[2], {
         size: 0.18,
@@ -3260,8 +3319,10 @@ const SHAPES = {
     ];
 
     // Jante extérieure + jante intérieure
-    for (let i = ctx.frame % 2; i < 18; i += 2) {
-      const a = (i / 18) * TAU + spin;
+    const outerN = scaledCount(20, ctx.lineDensity, 14);
+    const subOut = (((ctx.frame >> 1) & 1) * 0.5) * (TAU / outerN);
+    for (let i = ctx.frame % 2; i < outerN; i += 2) {
+      const a = (i / outerN) * TAU + spin + subOut;
       const p = toW(Math.cos(a) * r, Math.sin(a) * r);
       emitCrisp(ctx, p[0], p[1], p[2], {
         size: 0.22,
@@ -3269,8 +3330,9 @@ const SHAPES = {
         gradient: ctx.gradient,
       });
     }
-    for (let i = (ctx.frame + 1) % 2; i < 12; i += 2) {
-      const a = (i / 12) * TAU - spin;
+    const innerN = scaledCount(14, ctx.lineDensity, 10);
+    for (let i = (ctx.frame + 1) % 2; i < innerN; i += 2) {
+      const a = (i / innerN) * TAU - spin;
       const p = toW(Math.cos(a) * r * 0.48, Math.sin(a) * r * 0.48);
       emitCrisp(ctx, p[0], p[1], p[2], {
         size: 0.18,
@@ -3502,8 +3564,9 @@ const SHAPES = {
 
     // 2 lignes de portée sinusoïdales autour du joueur
     const strand = ctx.frame % 2;
-    for (let i = 0; i < 12; i++) {
-      const a = (i / 12) * TAU + spin;
+    const staffN = scaledCount(14, ctx.lineDensity, 10);
+    for (let i = 0; i < staffN; i++) {
+      const a = (i / staffN) * TAU + spin;
       const y = 0.85 + strand * 0.38 * scale + Math.sin(a * 2 + ctx.t * 2.5) * 0.28 * scale;
       emitCrisp(ctx, ctx.px + Math.cos(a) * r, Math.max(ctx.py + 0.18, ctx.py + y), ctx.pz + Math.sin(a) * r, {
         size: 0.15,
@@ -3659,9 +3722,10 @@ const SHAPES = {
     const ribbon = ctx.frame % 2;
     const yawOff = ribbon * Math.PI + ctx.t * 0.35;
 
-    // 7 colonnes verticales ondulant le long d'un arc de 155°
-    for (let i = 0; i < 7; i++) {
-      const f = i / 6;
+    // Colonnes verticales ondulant le long d'un arc de 155° (densité adaptée à la taille)
+    const cols = scaledCount(7, Math.min(1.6, ctx.lineDensity), 6);
+    for (let i = 0; i < cols; i++) {
+      const f = i / Math.max(1, cols - 1);
       const a = yawOff + (f - 0.5) * 2.7;
       const waveR = r + Math.sin(f * 5.2 + ctx.t * 2.2 + ribbon * 1.7) * 0.32 * scale;
       const x = ctx.px + Math.cos(a) * waveR;
@@ -3670,7 +3734,7 @@ const SHAPES = {
       const colH = bandH * (0.65 + 0.35 * Math.sin(f * Math.PI));
       emitSegment(ctx, [x, Math.max(ctx.py + 0.3, y0), z], [x, y0 + colH, z], 3, {
         includeEnd: true,
-        size: 0.24,
+        size: 0.22,
         life: 0.84,
         texture: i % 2 === 0 ? ctx.aura.particle : ctx.aura.accentParticle,
         gradient: ribbon === 0 ? (i % 2 === 0 ? ctx.gradient : ctx.altGradient) : ctx.accentGradient,
@@ -3733,29 +3797,31 @@ function renderTierEmbellishments(ctx) {
     return;
   }
 
-  // Voile lumineux ascendant autour du corps pour TOUTES les auras Rare+ (1 appel, 2-3 particules)
-  api.playParticleEffect({
-    pos1: [ctx.px - 0.42, ctx.py + 0.16, ctx.pz - 0.42],
-    pos2: [ctx.px + 0.42, ctx.py + 1.55, ctx.pz + 0.42],
-    dir1: [-0.22, 0.75, -0.22],
-    dir2: [0.22, 1.45, 0.22],
-    texture: f % 3 === 0 ? "glint" : (ctx.aura.accentParticle || "glint"),
-    minLifeTime: Math.max(0.09, 0.24 * ctx.lifeScale),
-    maxLifeTime: Math.max(0.14, 0.46 * ctx.lifeScale),
-    minEmitPower: 0.35,
-    maxEmitPower: 0.85,
-    minSize: 0.12 * Math.min(2.2, ctx.sizeScale),
-    maxSize: 0.24 * Math.min(2.2, ctx.sizeScale),
-    manualEmitCount: ctx.crowded ? 1 : (chance >= 5_000 ? 3 : 2),
-    gravity: [0, 0.65, 0],
-    colorGradients: f % 2 === 0 ? ctx.coreGradient : ctx.altGradient,
-    velocityGradients: [
-      { timeFraction: 0, factor: 1.1, factor2: 1.2 },
-      { timeFraction: 1, factor: 0.2, factor2: 0.35 },
-    ],
-    blendMode: 2,
-    hideDist: ctx.hideDist,
-  });
+  // Légère lueur ascendante très discrète (1 frame sur 2) pour ne pas masquer la forme en nuage
+  if (f % 2 === 0 && !ctx.crowded) {
+    api.playParticleEffect({
+      pos1: [ctx.px - 0.34, ctx.py + 0.18, ctx.pz - 0.34],
+      pos2: [ctx.px + 0.34, ctx.py + 1.4, ctx.pz + 0.34],
+      dir1: [-0.08, 0.55, -0.08],
+      dir2: [0.08, 0.95, 0.08],
+      texture: "glint",
+      minLifeTime: Math.max(0.1, 0.2 * ctx.lifeScale),
+      maxLifeTime: Math.max(0.15, 0.36 * ctx.lifeScale),
+      minEmitPower: 0.25,
+      maxEmitPower: 0.55,
+      minSize: 0.09 * Math.min(1.6, ctx.crispSizeScale || ctx.sizeScale),
+      maxSize: 0.16 * Math.min(1.6, ctx.crispSizeScale || ctx.sizeScale),
+      manualEmitCount: 1,
+      gravity: [0, 0.4, 0],
+      colorGradients: ctx.coreGradient,
+      velocityGradients: [
+        { timeFraction: 0, factor: 1.0, factor2: 1.1 },
+        { timeFraction: 1, factor: 0.2, factor2: 0.35 },
+      ],
+      blendMode: 2,
+      hideDist: ctx.hideDist,
+    });
+  }
 
   // Étoiles jumelles en spirale brillante autour du joueur dès Epic+ (1/200)
   if (chance >= 200) {
@@ -4057,16 +4123,22 @@ export function renderAuraFrame(playerId, aura, timeSec, onlineCount = 1, sizeMu
 
   const mult = Math.max(0.5, Math.min(2, Number(sizeMultiplier) || 1));
   const s = getAuraScale(aura) * mult;
-  // Particules épaisses sur les auras géantes, mais durée de vie courte pour
-  // un rendu net, fluide et sans longue traînée quand le joueur se déplace.
+  // Quand l'aura grandit (rareté OU upgrade Aura Size), on privilégie PLUS de particules
+  // plus fines et serrées plutôt que quelques énormes boules floues, pour des traits nets.
   const excess = Math.max(0, s - AURA_FX_CONFIG.minRarityScale);
-  const sizeScale = Math.min(4.2, 0.82 + Math.pow(excess, 1.08) * 0.56);
+  const sizeScale = Math.min(2.75, 0.82 + Math.pow(excess, 0.84) * 0.36);
+  const crispSizeScale = Math.min(2.1, 0.8 + Math.pow(excess, 0.7) * 0.28);
   const crowded = onlineCount > AURA_FX_CONFIG.crowdedLobbyThreshold;
-  const baseLife = (AURA_FX_CONFIG.particleLifeScale || 0.38) + Math.min(0.12, Math.max(0, s - 1.5) * 0.025);
-  const lifeScale = crowded ? baseLife * 1.35 : baseLife;
+  const baseLife = (AURA_FX_CONFIG.particleLifeScale || 0.56) + Math.min(0.16, Math.max(0, s - 1.2) * 0.032);
+  const lifeScale = crowded ? baseLife * 1.22 : baseLife;
+  // Densité croissante avec la taille `s` (continue de croître avec Aura Size x1.6)
+  const sizeDensity = 1.08 + Math.pow(excess, 0.68) * 0.17;
   const density = crowded
-    ? Math.max(0.5, AURA_FX_CONFIG.crowdedLobbyThreshold / onlineCount)
-    : 1.0;
+    ? Math.max(0.55, AURA_FX_CONFIG.crowdedLobbyThreshold / onlineCount)
+    : Math.min(1.92, sizeDensity);
+  const lineDensity = crowded
+    ? Math.max(0.75, AURA_FX_CONFIG.crowdedLobbyThreshold / onlineCount)
+    : Math.min(2.05, 1.1 + Math.pow(excess, 0.7) * 0.2);
 
   const frame = (playerFrameCounters.get(playerId) || 0) + 1;
   playerFrameCounters.set(playerId, frame);
@@ -4079,11 +4151,16 @@ export function renderAuraFrame(playerId, aura, timeSec, onlineCount = 1, sizeMu
     pz: pos[2],
     s,
     sizeScale,
+    crispSizeScale,
     lifeScale,
-    maxFrameLife: 0.65,
+    // Garde 4 à 6 sous-frames entrelacées visibles simultanément (lignes continues),
+    // tout en restant strictement <= 0.67 s pour éviter les longues traînées en courant.
+    minCrispLife: crowded ? 0.48 : 0.44,
+    maxFrameLife: 0.67,
     t: timeSec,
     frame,
     density,
+    lineDensity,
     crowded,
     hideDist: hideDistFor(aura.chance),
     gradient: makeColorGradient(aura.color1, aura.color2, aura.color3, 0.98),
@@ -4219,15 +4296,16 @@ export function syncPlayerAuraMeshes(playerId, aura, meshEnabled, sizeMultiplier
 
   const createdIds = [];
 
-  // 2. Anneau `ParticleEmitter` persistant au sol pour Legendary+ (jusqu'à 12.5 blocs de large !)
+  // 2. Anneau `ParticleEmitter` persistant au sol pour Legendary+ (net et dense selon la taille)
   if (tier.emitterRing) {
     try {
       const diameter = Math.round(Math.min(12.5, Math.max(2.6, 2.02 * s)) * 100) / 100;
-      const emitRate = aura.chance >= 20_000_000 ? 92
-        : aura.chance >= 2_500_000 ? 74
-          : aura.chance >= 500_000 ? 58
-            : aura.chance >= 25_000 ? 44
-              : 34;
+      const baseRate = aura.chance >= 20_000_000 ? 110
+        : aura.chance >= 2_500_000 ? 88
+          : aura.chance >= 500_000 ? 70
+            : aura.chance >= 25_000 ? 54
+              : 42;
+      const emitRate = Math.min(150, Math.round(baseRate * Math.max(0.85, Math.min(1.45, mult))));
       const emitterId = attachFollowingRingEmitter(
         playerId,
         {
@@ -4235,27 +4313,27 @@ export function syncPlayerAuraMeshes(playerId, aura, meshEnabled, sizeMultiplier
           emitterShape: "ring",
           width: diameter,
           depth: diameter,
-          height: 0.22,
+          height: 0.08,
           emitRate,
-          minLifeTime: 0.36,
-          maxLifeTime: 0.68,
-          minEmitPower: 0.45,
-          maxEmitPower: 1.15 + Math.min(0.9, (s - 1.5) * 0.18),
-          minSize: Math.round(Math.min(0.5, 0.16 + Math.max(0, s - 1.0) * 0.065) * 100) / 100,
-          maxSize: Math.round(Math.min(0.84, 0.28 + Math.max(0, s - 1.0) * 0.11) * 100) / 100,
-          gravity: [0, 1.85, 0],
-          dir1: [-0.25, 0.65, -0.25],
-          dir2: [0.25, 1.5, 0.25],
-          colorGradients: makeColorGradient(aura.color1, aura.color2, aura.color3, 0.88),
+          minLifeTime: 0.34,
+          maxLifeTime: 0.56,
+          minEmitPower: 0.08,
+          maxEmitPower: 0.34,
+          minSize: Math.round(Math.min(0.32, 0.14 + Math.max(0, s - 1.0) * 0.032) * 100) / 100,
+          maxSize: Math.round(Math.min(0.48, 0.22 + Math.max(0, s - 1.0) * 0.048) * 100) / 100,
+          gravity: [0, 0.32, 0],
+          dir1: [-0.04, 0.28, -0.04],
+          dir2: [0.04, 0.62, 0.04],
+          colorGradients: makeColorGradient(aura.color1, aura.color2, aura.color3, 0.92),
           velocityGradients: [
             { timeFraction: 0, factor: 1, factor2: 1 },
-            { timeFraction: 1, factor: 0.35, factor2: 0.55 },
+            { timeFraction: 1, factor: 0.25, factor2: 0.4 },
           ],
           blendMode: aura.blend,
           hideDist: hDist,
           followTargetMeshOffset: true,
         },
-        0.18,
+        0.14,
       );
       if (emitterId !== null) createdIds.push(emitterId);
     } catch (error) {
@@ -4267,7 +4345,8 @@ export function syncPlayerAuraMeshes(playerId, aura, meshEnabled, sizeMultiplier
   if (aura.chance >= 100_000) {
     try {
       const crownDiameter = Math.round(Math.min(7.4, 1.18 * s) * 100) / 100;
-      const crownRate = aura.chance >= 20_000_000 ? 64 : aura.chance >= 2_500_000 ? 48 : 36;
+      const baseCrownRate = aura.chance >= 20_000_000 ? 78 : aura.chance >= 2_500_000 ? 58 : 44;
+      const crownRate = Math.min(115, Math.round(baseCrownRate * Math.max(0.85, Math.min(1.45, mult))));
       const crownOffsetY = Math.round((3.4 + Math.min(2.2, Math.max(0, s - 3.5) * 0.72)) * 100) / 100;
       const crownId = attachFollowingRingEmitter(
         playerId,
@@ -4276,21 +4355,21 @@ export function syncPlayerAuraMeshes(playerId, aura, meshEnabled, sizeMultiplier
           emitterShape: "ring",
           width: crownDiameter,
           depth: crownDiameter,
-          height: 0.16,
+          height: 0.08,
           emitRate: crownRate,
           minLifeTime: 0.28,
-          maxLifeTime: 0.5,
-          minEmitPower: 0.2,
-          maxEmitPower: 0.55,
-          minSize: Math.round(Math.min(0.42, 0.2 + Math.max(0, s - 3.0) * 0.06) * 100) / 100,
-          maxSize: Math.round(Math.min(0.68, 0.34 + Math.max(0, s - 3.0) * 0.1) * 100) / 100,
-          gravity: [0, 0.45, 0],
-          dir1: [-0.15, 0.3, -0.15],
-          dir2: [0.15, 0.85, 0.15],
-          colorGradients: makeColorGradient(aura.color2, aura.color3, aura.color1, 0.9),
+          maxLifeTime: 0.48,
+          minEmitPower: 0.06,
+          maxEmitPower: 0.24,
+          minSize: Math.round(Math.min(0.28, 0.16 + Math.max(0, s - 3.0) * 0.03) * 100) / 100,
+          maxSize: Math.round(Math.min(0.42, 0.24 + Math.max(0, s - 3.0) * 0.045) * 100) / 100,
+          gravity: [0, 0.18, 0],
+          dir1: [-0.03, 0.18, -0.03],
+          dir2: [0.03, 0.42, 0.03],
+          colorGradients: makeColorGradient(aura.color2, aura.color3, aura.color1, 0.94),
           velocityGradients: [
             { timeFraction: 0, factor: 1, factor2: 1 },
-            { timeFraction: 1, factor: 0.25, factor2: 0.45 },
+            { timeFraction: 1, factor: 0.2, factor2: 0.35 },
           ],
           blendMode: aura.blend,
           hideDist: hDist,
@@ -4308,7 +4387,8 @@ export function syncPlayerAuraMeshes(playerId, aura, meshEnabled, sizeMultiplier
   if (aura.chance >= 2_500_000) {
     try {
       const zenithDiameter = Math.round(Math.min(5.2, 0.82 * s) * 100) / 100;
-      const zenithRate = aura.chance >= 20_000_000 ? 52 : 36;
+      const baseZenithRate = aura.chance >= 20_000_000 ? 64 : 44;
+      const zenithRate = Math.min(96, Math.round(baseZenithRate * Math.max(0.85, Math.min(1.45, mult))));
       const zenithOffsetY = Math.round((6.6 + Math.max(0, s - 5.0) * 1.8) * 100) / 100;
       const zenithId = attachFollowingRingEmitter(
         playerId,
@@ -4317,21 +4397,21 @@ export function syncPlayerAuraMeshes(playerId, aura, meshEnabled, sizeMultiplier
           emitterShape: "ring",
           width: zenithDiameter,
           depth: zenithDiameter,
-          height: 0.14,
+          height: 0.08,
           emitRate: zenithRate,
-          minLifeTime: 0.3,
-          maxLifeTime: 0.54,
-          minEmitPower: 0.25,
-          maxEmitPower: 0.7,
-          minSize: 0.28,
-          maxSize: 0.56,
-          gravity: [0, 0.7, 0],
-          dir1: [-0.12, 0.4, -0.12],
-          dir2: [0.12, 1.1, 0.12],
-          colorGradients: makeColorGradient(aura.color3, aura.color1, aura.color2, 0.92),
+          minLifeTime: 0.28,
+          maxLifeTime: 0.48,
+          minEmitPower: 0.06,
+          maxEmitPower: 0.28,
+          minSize: 0.2,
+          maxSize: 0.36,
+          gravity: [0, 0.24, 0],
+          dir1: [-0.03, 0.2, -0.03],
+          dir2: [0.03, 0.48, 0.03],
+          colorGradients: makeColorGradient(aura.color3, aura.color1, aura.color2, 0.94),
           velocityGradients: [
             { timeFraction: 0, factor: 1, factor2: 1 },
-            { timeFraction: 1, factor: 0.3, factor2: 0.5 },
+            { timeFraction: 1, factor: 0.25, factor2: 0.4 },
           ],
           blendMode: aura.blend,
           hideDist: hDist,
